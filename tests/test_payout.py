@@ -82,6 +82,28 @@ assert module.LoggingCog
 
 
 class PayoutTests(unittest.IsolatedAsyncioTestCase):
+    def config(self, levels=None, panel=None):
+        stored_panel = {} if panel is None else panel
+
+        class Panel:
+            def __call__(self):
+                return self
+
+            def __await__(self):
+                async def read():
+                    return stored_panel.copy()
+
+                return read().__await__()
+
+            async def __aenter__(self):
+                return stored_panel
+
+            async def __aexit__(self, *_args):
+                return False
+
+        group = SimpleNamespace(levels=levels or AsyncMock(return_value={}), panel_message=Panel())
+        return SimpleNamespace(guild=lambda _: group, guild_from_id=lambda _: group), stored_panel
+
     def member(self, member_id, role_id, name="Test", *, bot=False):
         member = MagicMock(spec=discord.Member)
         member.id = member_id
@@ -125,14 +147,17 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         }
         levels = AsyncMock(return_value={"1": 8})
         cog = object.__new__(payout.PayoutCog)
-        cog.config = SimpleNamespace(guild=lambda _: SimpleNamespace(levels=levels))
+        cog.config, _ = self.config(levels=levels)
+        cog._panel_lock = asyncio.Lock()
+        cog._view = None
         cog.bot = SimpleNamespace(
             get_cog=lambda _: SimpleNamespace(get_activity_snapshot=AsyncMock(return_value=snapshot))
         )
         interaction = SimpleNamespace(
             guild=guild,
+            channel_id=123,
             response=SimpleNamespace(defer=AsyncMock()),
-            edit_original_response=AsyncMock(),
+            edit_original_response=AsyncMock(return_value=SimpleNamespace(id=456)),
         )
         await cog.show_page(interaction, 0)
         kwargs = interaction.edit_original_response.await_args.kwargs
@@ -148,6 +173,7 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["allowed_mentions"].to_dict(), {"parse": []})
         self.assertTrue(view.previous.disabled)
         self.assertFalse(view.next.disabled)
+        self.assertTrue(view.is_persistent())
 
     async def test_set_level_and_reject_incomplete_or_unlisted_member(self):
         stored = {}
@@ -192,6 +218,8 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             edit_original_response=AsyncMock(),
         )
         view = payout.PayoutView(cog, 0, len(members))
+        cog._panel_lock = asyncio.Lock()
+        cog._view = view
         await view.next.callback(interaction)
         kwargs = interaction.edit_original_response.await_args.kwargs
         self.assertIn("Logging ist nicht geladen", kwargs["embed"].description)
@@ -215,22 +243,199 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             "previous": {},
         }
         cog = object.__new__(payout.PayoutCog)
-        cog.config = SimpleNamespace(
-            guild=lambda _: SimpleNamespace(levels=AsyncMock(return_value={}))
-        )
+        cog.config, _ = self.config()
+        cog._panel_lock = asyncio.Lock()
+        cog._view = None
         cog.bot = SimpleNamespace(
             get_cog=lambda _: SimpleNamespace(get_activity_snapshot=AsyncMock(return_value=snapshot))
         )
         interaction = SimpleNamespace(
             guild=SimpleNamespace(chunked=True, members=[member]),
+            channel_id=123,
             response=SimpleNamespace(defer=AsyncMock()),
-            edit_original_response=AsyncMock(),
+            edit_original_response=AsyncMock(return_value=SimpleNamespace(id=456)),
         )
         await cog.show_page(interaction, 0)
         description = interaction.edit_original_response.await_args.kwargs["embed"].description
         self.assertIn("aus Logs ergänzt", description)
         self.assertIn("Nachrichten nicht nacherfasst", description)
         self.assertIn("Reaktionen **2**", description)
+
+    async def test_restart_restores_buttons_and_the_displayed_page(self):
+        cog = object.__new__(payout.PayoutCog)
+        cog.config, _ = self.config(panel={"channel_id": 10, "message_id": 20})
+        cog.bot = SimpleNamespace(add_view=MagicMock())
+        cog._panel_lock = asyncio.Lock()
+        cog._view = None
+        cog.show_page = AsyncMock()
+        await cog.cog_load()
+        view = cog._view
+        self.assertTrue(view.is_persistent())
+        cog.bot.add_view.assert_called_once_with(view, message_id=20)
+        embed = discord.Embed()
+        embed.set_footer(text="Seite 4/10 · Ändern mit /payout Mitglied und Stufe")
+        interaction = SimpleNamespace(
+            message=SimpleNamespace(embeds=[embed]),
+            response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await view.next.callback(interaction)
+        cog.show_page.assert_awaited_once_with(interaction, 4, view=view)
+        await cog.cog_unload()
+        self.assertTrue(view.is_finished())
+
+    async def test_restored_view_dispatches_registered_button(self):
+        from discord.ui.view import ViewStore
+
+        store = ViewStore(MagicMock())
+        cog = object.__new__(payout.PayoutCog)
+        cog.config, _ = self.config(panel={"channel_id": 10, "message_id": 20})
+        cog.bot = SimpleNamespace(
+            add_view=lambda view, *, message_id: store.add_view(view, message_id)
+        )
+        cog._panel_lock = asyncio.Lock()
+        cog._view = None
+        cog.show_page = AsyncMock()
+        await cog.cog_load()
+        embed = discord.Embed()
+        embed.set_footer(text="Seite 4/10 · Ändern mit /payout Mitglied und Stufe")
+        interaction = SimpleNamespace(
+            data={"component_type": 2, "custom_id": "kuhmuh:payout:next"},
+            message=SimpleNamespace(id=20, embeds=[embed], interaction_metadata=None),
+            guild_id=payout.GUILD_ID,
+            user=self.member(3, payout.ADMIN_ROLE_ID),
+            response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        store.dispatch_view(2, "kuhmuh:payout:next", interaction)
+        await asyncio.sleep(0.01)
+        interaction.response.defer.assert_awaited_once()
+        cog.show_page.assert_awaited_once_with(interaction, 4, view=cog._view)
+        await cog.cog_unload()
+
+    async def test_new_overview_replaces_old_and_saves_new_reference(self):
+        cog = object.__new__(payout.PayoutCog)
+        cog.config, panel = self.config(panel={"channel_id": 10, "message_id": 20})
+        old_message = SimpleNamespace(author=SimpleNamespace(id=1), delete=AsyncMock())
+        old_channel = MagicMock(spec=discord.TextChannel)
+        guild = SimpleNamespace(get_channel_or_thread=lambda _: old_channel)
+        old_channel.guild = guild
+        old_channel.fetch_message = AsyncMock(return_value=old_message)
+        cog.bot = SimpleNamespace(user=SimpleNamespace(id=1))
+        old_view = payout.PayoutView(cog, 0, 20)
+        cog._view = old_view
+        new_view = payout.PayoutView(cog, 0, 20)
+        interaction = SimpleNamespace(
+            guild=guild,
+            channel_id=11,
+            edit_original_response=AsyncMock(return_value=SimpleNamespace(id=21)),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await cog._replace_panel(interaction, discord.Embed(), new_view)
+        old_channel.fetch_message.assert_awaited_once_with(20)
+        old_message.delete.assert_awaited_once()
+        self.assertEqual(panel, {"channel_id": 11, "message_id": 21})
+        self.assertIs(cog._view, new_view)
+        self.assertTrue(old_view.is_finished())
+
+    async def test_failed_old_message_delete_rolls_back_new_overview(self):
+        cog = object.__new__(payout.PayoutCog)
+        cog.config, panel = self.config(panel={"channel_id": 10, "message_id": 20})
+        response = SimpleNamespace(status=403, reason="Forbidden")
+        old_message = SimpleNamespace(
+            author=SimpleNamespace(id=1),
+            delete=AsyncMock(side_effect=discord.Forbidden(response, "forbidden")),
+        )
+        old_channel = MagicMock(spec=discord.TextChannel)
+        guild = SimpleNamespace(get_channel_or_thread=lambda _: old_channel)
+        old_channel.guild = guild
+        old_channel.fetch_message = AsyncMock(return_value=old_message)
+        cog.bot = SimpleNamespace(user=SimpleNamespace(id=1))
+        old_view = payout.PayoutView(cog, 0, 20)
+        cog._view = old_view
+        new_view = payout.PayoutView(cog, 0, 20)
+        new_message = SimpleNamespace(id=21, delete=AsyncMock())
+        interaction = SimpleNamespace(
+            guild=guild,
+            channel_id=11,
+            edit_original_response=AsyncMock(return_value=new_message),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await cog._replace_panel(interaction, discord.Embed(), new_view)
+        new_message.delete.assert_awaited_once()
+        interaction.followup.send.assert_awaited_once()
+        self.assertEqual(panel, {"channel_id": 10, "message_id": 20})
+        self.assertIs(cog._view, old_view)
+        self.assertTrue(new_view.is_finished())
+
+    async def test_failed_panel_save_reports_error_and_removes_new_message(self):
+        class Panel:
+            def __call__(self):
+                return self
+
+            def __await__(self):
+                async def read():
+                    return {}
+
+                return read().__await__()
+
+            async def __aenter__(self):
+                return {}
+
+            async def __aexit__(self, *_args):
+                raise OSError("Speicherfehler")
+
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(guild=lambda _: SimpleNamespace(panel_message=Panel()))
+        cog._view = None
+        new_view = payout.PayoutView(cog, 0, 20)
+        new_message = SimpleNamespace(id=21, delete=AsyncMock())
+        interaction = SimpleNamespace(
+            guild=object(),
+            channel_id=11,
+            edit_original_response=AsyncMock(return_value=new_message),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await cog._replace_panel(interaction, discord.Embed(), new_view)
+        new_message.delete.assert_awaited_once()
+        self.assertIn("Speicherfehler", interaction.followup.send.await_args.args[0])
+        self.assertIsNone(cog._view)
+        self.assertTrue(new_view.is_finished())
+
+    async def test_already_deleted_old_overview_can_be_replaced(self):
+        cog = object.__new__(payout.PayoutCog)
+        cog.config, panel = self.config(panel={"channel_id": 10, "message_id": 20})
+        old_channel = MagicMock(spec=discord.TextChannel)
+        guild = SimpleNamespace(get_channel_or_thread=lambda _: old_channel)
+        old_channel.guild = guild
+        response = SimpleNamespace(status=404, reason="Not Found")
+        old_channel.fetch_message = AsyncMock(side_effect=discord.NotFound(response, "missing"))
+        cog.bot = SimpleNamespace(user=SimpleNamespace(id=1))
+        cog._view = payout.PayoutView(cog, 0, 20)
+        new_view = payout.PayoutView(cog, 0, 20)
+        interaction = SimpleNamespace(
+            guild=guild,
+            channel_id=11,
+            edit_original_response=AsyncMock(return_value=SimpleNamespace(id=21)),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await cog._replace_panel(interaction, discord.Embed(), new_view)
+        self.assertEqual(panel, {"channel_id": 11, "message_id": 21})
+        self.assertIs(cog._view, new_view)
+
+    async def test_stale_view_does_not_update_new_overview(self):
+        cog = object.__new__(payout.PayoutCog)
+        cog._panel_lock = asyncio.Lock()
+        cog.show_page = AsyncMock()
+        stale = payout.PayoutView(cog, 0, 20)
+        cog._view = payout.PayoutView(cog, 0, 20)
+        interaction = SimpleNamespace(
+            response=SimpleNamespace(defer=AsyncMock()),
+            followup=SimpleNamespace(send=AsyncMock()),
+        )
+        await stale.next.callback(interaction)
+        cog.show_page.assert_not_awaited()
+        interaction.followup.send.assert_awaited_once()
 
     async def test_fast_clicks_are_acknowledged_and_advance_in_order(self):
         members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(30)]
@@ -258,6 +463,8 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             edit_original_response=AsyncMock(),
         )
         view = payout.PayoutView(cog, 0, len(members))
+        cog._panel_lock = asyncio.Lock()
+        cog._view = view
         first_click = asyncio.create_task(view.next.callback(first))
         await first_edit_started.wait()
         second_click = asyncio.create_task(view.next.callback(second))
@@ -285,6 +492,8 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             edit_original_response=AsyncMock(side_effect=TimeoutError),
         )
         view = payout.PayoutView(cog, 0, len(members))
+        cog._panel_lock = asyncio.Lock()
+        cog._view = view
         with self.assertRaises(TimeoutError):
             await view.next.callback(interaction)
         self.assertEqual(view.page, 0)
