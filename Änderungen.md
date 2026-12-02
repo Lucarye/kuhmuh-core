@@ -47,7 +47,7 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 ## 02.12.2026, 17:24:40 +01:00
 
 - AKTIV, Sichtbarkeit und Profildarstellung angepasst am 02.12.2026, 17:36:41 +01:00: Neues Cog `payout` mit privater, alphabetischer Mitgliederübersicht und dauerhaft gespeicherten Stufen 1–10; Zugriff für Owner und Admin-Rolle. Admin-Hub-Anbindung zurückgestellt. Herdengenosse wird gezählt, aber ohne weitere passende Rolle nicht angezeigt.
-- AKTIV: `logging` zählt Nachrichten, hinzugefügte Reaktionen und Voice-Beitritte je Mitglied getrennt für den aktuellen und den vorherigen 14-Tage-Zyklus. Referenz: 06.12.2026, 23:59 Uhr Europe/Berlin; keine rückwirkende Erfassung oder automatische Stufenänderung.
+- AKTIV, rückwirkende Erfassung ergänzt am 02.12.2026, 18:02:23 +01:00: `logging` zählt Nachrichten, hinzugefügte Reaktionen und Voice-Beitritte je Mitglied getrennt für den aktuellen und den vorherigen 14-Tage-Zyklus. Referenz: 06.12.2026, 23:59 Uhr Europe/Berlin; keine rückwirkende Erfassung oder automatische Stufenänderung.
 - Neuer Slash-Command `/payout`; nach dem Laden aller Cogs ist ein manueller Guild-Sync erforderlich. Members-Intent und geladenes Logging-Cog werden benötigt; Details und Betriebsgrenzen stehen in `payout/README.md`.
 - Validierung: neun gezielte Verhaltenstests, Pylance-Syntaxprüfung und Importprüfung mit Red/discord.py erfolgreich. Discord-Runtime und tatsächliche Berechtigungen wurden nicht getestet.
 
@@ -63,3 +63,9 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 - AKTIV: Seitenwechsel bestätigen Interaktionen sofort und verarbeiten schnelle Klicks pro Ansicht nacheinander. Die bestehende Ansicht wird weiterverwendet; bei fehlgeschlagener Bearbeitung bleibt die vorherige Seite aktiv.
 - Die Nachricht bleibt im Channel, die Buttons laufen nach drei Minuten Inaktivität ab und überleben keinen Bot-Neustart; beim Neuladen des Cogs ist ihre Funktion nicht garantiert. Persistente Buttons wurden nicht eingeführt.
 - Validierung: zwölf gezielte Verhaltenstests einschließlich überlappender Klicks und fehlgeschlagener Bearbeitung, Pylance-Syntaxprüfung und `git diff --check` erfolgreich. Discord-Darstellung von `-#` und Runtime-Verhalten auf dem Bot sind noch zu prüfen.
+
+## 02.12.2026, 18:02:23 +01:00
+
+- AKTIV: `/payout-import` ergänzt einmalig historische Reaktionen und Voice-Beitritte aus den konfigurierten Logchannels ab 22.11.2026, 23:59 Uhr bis zum Beginn der laufenden Erfassung. Aktuelle Mitglieder außer Bots werden unabhängig von Rollen berücksichtigt; Nachrichten werden nicht nacherfasst.
+- Ein gespeicherter Importmarker verhindert Doppelzählungen; parallele Live-Zähler bleiben erhalten. Bei fehlenden Rechten, ungültigen relevanten Logeinträgen oder Timeout wird nichts importiert. Die Payout-Übersicht kennzeichnet den Teilimport und mögliche Lücken.
+- Validierung: 19 gezielte Verhaltenstests einschließlich Zeitgrenzen, Wiederholungsschutz, Fehlerfall, Rollenwahl und parallel eintreffender Ereignisse; Pylance-Syntaxprüfungen, Importprüfung und `git diff --check` erfolgreich. Laufender Bot und tatsächliche Loghistorie nicht geprüft. Nach Deployment und Laden aller Cogs ist für den neuen Command ein manueller Guild-Sync nötig.

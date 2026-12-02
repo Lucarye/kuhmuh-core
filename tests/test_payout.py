@@ -179,6 +179,30 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("gemeinsam", interaction.response.send_message.await_args_list[-2].args[0])
         self.assertIn("keine", interaction.response.send_message.await_args.args[0])
 
+    async def test_import_command_checks_access_and_reports_result(self):
+        admin = self.member(3, payout.ADMIN_ROLE_ID)
+        officer = self.member(4, 1198652039312453723)
+        import_activity = AsyncMock(return_value={"reactions": 2, "voice": 3})
+        cog = object.__new__(payout.PayoutCog)
+        cog.bot = SimpleNamespace(
+            get_cog=lambda _: SimpleNamespace(backfill_payout_activity=import_activity)
+        )
+        interaction = SimpleNamespace(
+            guild_id=payout.GUILD_ID,
+            guild=object(),
+            user=officer,
+            response=SimpleNamespace(send_message=AsyncMock(), defer=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        command = payout.PayoutCog.payout_import_command.callback
+        await command(cog, interaction)
+        import_activity.assert_not_awaited()
+        interaction.user = admin
+        await command(cog, interaction)
+        import_activity.assert_awaited_once_with(interaction.guild)
+        interaction.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+        self.assertIn("2 Reaktionen", interaction.edit_original_response.await_args.kwargs["content"])
+
     async def test_overview_without_logging_and_second_page(self):
         members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(12)]
         cog = object.__new__(payout.PayoutCog)
@@ -199,6 +223,38 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<@11> · **Stufe 1**", kwargs["embed"].description)
         self.assertFalse(kwargs["view"].previous.disabled)
         self.assertTrue(kwargs["view"].next.disabled)
+
+    async def test_overview_discloses_partial_historical_import(self):
+        member = self.member(7, 1507736702850961438)
+        snapshot = {
+            "start": activity.ANCHOR - activity.PERIOD,
+            "end": activity.ANCHOR,
+            "previous_start": activity.ANCHOR - 2 * activity.PERIOD,
+            "started_at": "2026-12-02T16:38:00+00:00",
+            "backfill": {
+                "start": (activity.ANCHOR - activity.PERIOD).isoformat(),
+                "until": "2026-12-02T16:38:00+00:00",
+            },
+            "current": {"7": {"reactions": 2, "voice": 3}},
+            "previous": {},
+        }
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(
+            guild=lambda _: SimpleNamespace(levels=AsyncMock(return_value={}))
+        )
+        cog.bot = SimpleNamespace(
+            get_cog=lambda _: SimpleNamespace(get_activity_snapshot=AsyncMock(return_value=snapshot))
+        )
+        interaction = SimpleNamespace(
+            guild=SimpleNamespace(chunked=True, members=[member]),
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        await cog.show_page(interaction, 0)
+        description = interaction.edit_original_response.await_args.kwargs["embed"].description
+        self.assertIn("aus Logs ergänzt", description)
+        self.assertIn("Nachrichten nicht nacherfasst", description)
+        self.assertIn("Reaktionen 2", description)
 
     async def test_fast_clicks_are_acknowledged_and_advance_in_order(self):
         members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(30)]
@@ -298,6 +354,157 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         payload = SimpleNamespace(guild_id=payout.GUILD_ID, user_id=7, member=member)
         await cog.count_reaction_add(payload)
         cog._count_activity.assert_awaited_once_with(member, "reactions")
+
+
+class HistoricalImportTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.started_at = dt.datetime(2026, 12, 2, 16, 38, tzinfo=dt.timezone.utc)
+        self.now = dt.datetime(2026, 12, 2, 16, 52, tzinfo=dt.timezone.utc)
+        self.data = {
+            "started_at": self.started_at.isoformat(),
+            "periods": {"2026-11-22": {"7": {"messages": 3, "reactions": 2, "voice": 1}}},
+        }
+
+        class Activity:
+            async def __aenter__(_self):
+                return self.data
+
+            async def __aexit__(_self, *_args):
+                return False
+
+        self.message_entries = []
+        self.voice_entries = []
+
+        def channel(channel_id, entries):
+            result = MagicMock(spec=discord.TextChannel)
+            result.id = channel_id
+            result.mention = f"<#{channel_id}>"
+            result.permissions_for.return_value = SimpleNamespace(
+                view_channel=True, read_message_history=True
+            )
+
+            async def history(**_kwargs):
+                for entry in entries:
+                    yield entry
+
+            result.history = history
+            return result
+
+        self.channels = {
+            1: channel(1, self.message_entries),
+            2: channel(2, self.voice_entries),
+        }
+        self.guild = SimpleNamespace(
+            id=payout.GUILD_ID,
+            chunked=True,
+            me=object(),
+            members=[SimpleNamespace(id=7, bot=False), SimpleNamespace(id=8, bot=True)],
+            get_channel=self.channels.get,
+        )
+        self.cog = object.__new__(logging_package.LoggingCog)
+        self.cog.bot = SimpleNamespace(user=SimpleNamespace(id=100))
+        group = SimpleNamespace(
+            activity=Activity,
+            channels=AsyncMock(return_value={"message": 1, "voice": 2}),
+        )
+        self.cog.config = SimpleNamespace(guild=lambda _: group)
+        self.cog._payout_backfill_lock = asyncio.Lock()
+
+    def entry(self, title, field_name, user_id, when, *, author_id=100):
+        embed = discord.Embed(title=title, timestamp=when)
+        embed.add_field(name=field_name, value=f"<@{user_id}>\nName · {user_id}")
+        return SimpleNamespace(
+            id=123,
+            author=SimpleNamespace(id=author_id),
+            embeds=[embed],
+        )
+
+    async def test_import_merges_only_old_matching_logs_once(self):
+        before = self.started_at - dt.timedelta(days=1)
+        period_start = activity.ANCHOR - activity.PERIOD
+        self.message_entries.extend([
+            self.entry("Reaktion hinzugefügt", "Nutzer", 7, before),
+            self.entry("Reaktion hinzugefügt", "Nutzer", 7, period_start),
+            self.entry("Reaktion hinzugefügt", "Nutzer", 7, period_start - dt.timedelta(seconds=1)),
+            self.entry("Reaktion entfernt", "Nutzer", 7, before),
+            self.entry("Reaktion hinzugefügt", "Nutzer", 7, self.started_at),
+            self.entry("Reaktion hinzugefügt", "Nutzer", 7, before, author_id=101),
+            self.entry("Reaktion hinzugefügt", "Nutzer", 99, before),
+            self.entry("Reaktion hinzugefügt", "Nutzer", 8, before),
+        ])
+        self.voice_entries.extend([
+            self.entry("Voice-Channel beigetreten", "Mitglied", 7, before),
+            self.entry("Voice-Channel gewechselt", "Mitglied", 7, before),
+        ])
+        with patch.object(discord.utils, "utcnow", return_value=self.now):
+            result = await self.cog.backfill_payout_activity(self.guild)
+            with self.assertRaisesRegex(ValueError, "bereits importiert"):
+                await self.cog.backfill_payout_activity(self.guild)
+        self.assertEqual(result, {"reactions": 2, "voice": 1})
+        self.assertEqual(
+            self.data["periods"]["2026-11-22"]["7"],
+            {"messages": 3, "reactions": 4, "voice": 2},
+        )
+        self.assertEqual(self.data["backfills"]["2026-11-22"]["until"], self.started_at.isoformat())
+        self.assertNotIn("99", self.data["periods"]["2026-11-22"])
+
+    async def test_invalid_log_or_missing_permission_never_partially_imports(self):
+        before = self.started_at - dt.timedelta(days=1)
+        self.message_entries.append(self.entry("Reaktion hinzugefügt", "Nutzer", 7, before))
+        bad = self.entry("Voice-Channel beigetreten", "Mitglied", 7, before)
+        bad.embeds[0].set_field_at(0, name="Mitglied", value="unbekannt")
+        self.voice_entries.append(bad)
+        with patch.object(discord.utils, "utcnow", return_value=self.now):
+            with self.assertRaisesRegex(ValueError, "nichts wurde importiert"):
+                await self.cog.backfill_payout_activity(self.guild)
+            self.channels[2].permissions_for.return_value.read_message_history = False
+            with self.assertRaisesRegex(ValueError, "nicht lesen"):
+                await self.cog.backfill_payout_activity(self.guild)
+        self.assertNotIn("backfills", self.data)
+        self.assertEqual(self.data["periods"]["2026-11-22"]["7"]["reactions"], 2)
+
+    async def test_live_events_during_scan_are_preserved(self):
+        before = self.started_at - dt.timedelta(days=1)
+        self.message_entries.append(self.entry("Reaktion hinzugefügt", "Nutzer", 7, before))
+        scan_started = asyncio.Event()
+        continue_scan = asyncio.Event()
+
+        async def history(**_kwargs):
+            scan_started.set()
+            await continue_scan.wait()
+            for entry in self.message_entries:
+                yield entry
+
+        self.channels[1].history = history
+        member = MagicMock(spec=discord.Member)
+        member.id = 7
+        member.guild = self.guild
+        member.bot = False
+        member.roles = [SimpleNamespace(id=1507736702850961438)]
+        with patch.object(discord.utils, "utcnow", return_value=self.now):
+            task = asyncio.create_task(self.cog.backfill_payout_activity(self.guild))
+            await scan_started.wait()
+            await self.cog._count_activity(member, "reactions")
+            continue_scan.set()
+            await task
+        self.assertEqual(self.data["periods"]["2026-11-22"]["7"]["reactions"], 4)
+
+    async def test_import_after_rollover_preserves_current_period(self):
+        before = self.started_at - dt.timedelta(days=1)
+        self.voice_entries.append(self.entry("Voice-Channel beigetreten", "Mitglied", 7, before))
+        self.data["periods"]["2026-12-06"] = {"7": {"voice": 9}}
+        after_rollover = dt.datetime(2026, 12, 7, tzinfo=dt.timezone.utc)
+        with patch.object(discord.utils, "utcnow", return_value=after_rollover):
+            await self.cog.backfill_payout_activity(self.guild)
+        self.assertEqual(self.data["periods"]["2026-12-06"]["7"]["voice"], 9)
+        self.assertEqual(self.data["periods"]["2026-11-22"]["7"]["voice"], 2)
+
+    async def test_import_rejects_expired_period(self):
+        expired = dt.datetime(2026, 12, 21, tzinfo=dt.timezone.utc)
+        with patch.object(discord.utils, "utcnow", return_value=expired):
+            with self.assertRaisesRegex(ValueError, "nicht mehr"):
+                await self.cog.backfill_payout_activity(self.guild)
+        self.assertNotIn("backfills", self.data)
 
 
 if __name__ == "__main__":
