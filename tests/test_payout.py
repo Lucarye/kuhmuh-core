@@ -1,0 +1,218 @@
+import datetime as dt
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import discord
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_module(name, path, *, package=False):
+    kwargs = {"submodule_search_locations": [str(path.parent)]} if package else {}
+    spec = importlib.util.spec_from_file_location(name, path, **kwargs)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+logging_package = load_module("test_logging_cog", ROOT / "logging" / "__init__.py", package=True)
+activity = sys.modules["test_logging_cog.activity"]
+payout = load_module("test_payout_cog", ROOT / "payout" / "payout_cog.py")
+
+
+class ActivityTests(unittest.TestCase):
+    def test_sunday_boundary_and_previous_period(self):
+        before = dt.datetime(2026, 12, 6, 22, 58, tzinfo=dt.timezone.utc)
+        after = dt.datetime(2026, 12, 6, 22, 59, tzinfo=dt.timezone.utc)
+        data = {"periods": {}}
+        activity.increment_activity(data, 42, "messages", before)
+        activity.increment_activity(data, 42, "voice", after)
+        self.assertEqual(activity.period_key(activity.period_start(before)), "2026-11-22")
+        self.assertEqual(activity.period_key(activity.period_start(after)), "2026-12-06")
+        self.assertEqual(data["periods"]["2026-11-22"]["42"]["messages"], 1)
+        self.assertEqual(data["periods"]["2026-12-06"]["42"]["voice"], 1)
+
+    def test_summer_time_keeps_berlin_sunday_2359(self):
+        before = dt.datetime(2027, 3, 28, 21, 58, tzinfo=dt.timezone.utc)
+        after = dt.datetime(2027, 3, 28, 21, 59, tzinfo=dt.timezone.utc)
+        self.assertEqual(activity.period_key(activity.period_start(before)), "2027-03-14")
+        start = activity.period_start(after)
+        self.assertEqual(activity.period_key(start), "2027-03-28")
+        self.assertEqual(start.utcoffset(), dt.timedelta(hours=2))
+
+    def test_three_separate_counts_and_old_period_cleanup(self):
+        data = {"periods": {"2026-11-08": {"42": {"messages": 9}}}}
+        now = dt.datetime(2026, 12, 7, tzinfo=dt.timezone.utc)
+        for kind in ("messages", "messages", "reactions", "voice"):
+            activity.increment_activity(data, 42, kind, now)
+        self.assertEqual(data["periods"]["2026-12-06"]["42"], {
+            "messages": 2, "reactions": 1, "voice": 1,
+        })
+        self.assertNotIn("2026-11-08", data["periods"])
+        with self.assertRaises(ValueError):
+            activity.increment_activity(data, 42, "invalid", now)
+
+
+class PayoutTests(unittest.IsolatedAsyncioTestCase):
+    def member(self, member_id, role_id, name="Test", *, bot=False):
+        member = MagicMock(spec=discord.Member)
+        member.id = member_id
+        member.roles = [SimpleNamespace(id=role_id)]
+        member.display_name = name
+        member.bot = bot
+        member.mention = f"<@{member_id}>"
+        return member
+
+    def test_roles_and_access(self):
+        herd = self.member(1, 1507736781154549891)
+        ordinary = self.member(2, 1507736702850961438)
+        admin = self.member(3, payout.ADMIN_ROLE_ID)
+        officer = self.member(4, 1198652039312453723)
+        self.assertFalse(payout.eligible(herd))
+        self.assertTrue(payout.eligible(ordinary))
+        self.assertFalse(payout.eligible(self.member(5, 1507736702850961438, bot=True)))
+        self.assertTrue(payout.authorized(SimpleNamespace(guild_id=payout.GUILD_ID, user=admin)))
+        self.assertFalse(payout.authorized(SimpleNamespace(guild_id=payout.GUILD_ID, user=officer)))
+        self.assertIn(1507736781154549891, activity.TRACKED_ROLE_IDS)
+        names = [
+            self.member(10, 1507736702850961438, "Zebra"),
+            self.member(11, 1507736702850961438, "Ötzi"),
+            self.member(12, 1507736702850961438, "Anna"),
+        ]
+        self.assertEqual(
+            [member.display_name for member in sorted(names, key=payout.sort_key)],
+            ["Anna", "Ötzi", "Zebra"],
+        )
+
+    async def test_overview_sorted_paged_default_and_previous_counts(self):
+        members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(12, 0, -1)]
+        guild = SimpleNamespace(chunked=True, members=members)
+        snapshot = {
+            "start": activity.ANCHOR,
+            "end": activity.ANCHOR + activity.PERIOD,
+            "previous_start": activity.ANCHOR - activity.PERIOD,
+            "started_at": activity.ANCHOR.isoformat(),
+            "current": {"1": {"messages": 3}},
+            "previous": {"1": {"voice": 2}},
+        }
+        levels = AsyncMock(return_value={"1": 8})
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(guild=lambda _: SimpleNamespace(levels=levels))
+        cog.bot = SimpleNamespace(
+            get_cog=lambda _: SimpleNamespace(get_activity_snapshot=AsyncMock(return_value=snapshot))
+        )
+        interaction = SimpleNamespace(
+            guild=guild,
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        await cog.show_page(interaction, 0)
+        embed = interaction.edit_original_response.await_args.kwargs["embed"]
+        view = interaction.edit_original_response.await_args.kwargs["view"]
+        self.assertEqual(len(embed.fields), 10)
+        self.assertIn("Name 01", embed.fields[0].name)
+        self.assertIn("discord.com/users/1", embed.fields[0].name)
+        self.assertIn("Stufe 8", embed.fields[0].name)
+        self.assertIn("Nachrichten 3", embed.fields[0].value)
+        self.assertIn("Voice-Beitritte 2", embed.fields[0].value)
+        self.assertIn("Stufe 1", embed.fields[1].name)
+        self.assertTrue(view.previous.disabled)
+        self.assertFalse(view.next.disabled)
+
+    async def test_set_level_and_reject_incomplete_or_unlisted_member(self):
+        stored = {}
+
+        class Levels:
+            async def __aenter__(self):
+                return stored
+
+            async def __aexit__(self, *_args):
+                return False
+
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(guild=lambda _: SimpleNamespace(levels=Levels))
+        admin = self.member(3, payout.ADMIN_ROLE_ID)
+        target = self.member(7, 1507736702850961438)
+        herd = self.member(8, 1507736781154549891)
+        interaction = SimpleNamespace(
+            guild_id=payout.GUILD_ID,
+            guild=object(),
+            user=admin,
+            response=SimpleNamespace(send_message=AsyncMock()),
+        )
+        command = payout.PayoutCog.payout_command.callback
+        await command(cog, interaction, target, 10)
+        self.assertEqual(stored, {"7": 10})
+        await command(cog, interaction, target, None)
+        await command(cog, interaction, herd, 4)
+        self.assertEqual(stored, {"7": 10})
+        self.assertIn("gemeinsam", interaction.response.send_message.await_args_list[-2].args[0])
+        self.assertIn("keine", interaction.response.send_message.await_args.args[0])
+
+    async def test_overview_without_logging_and_second_page(self):
+        members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(12)]
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(
+            guild=lambda _: SimpleNamespace(levels=AsyncMock(return_value={}))
+        )
+        cog.bot = SimpleNamespace(get_cog=lambda _: None)
+        interaction = SimpleNamespace(
+            guild=SimpleNamespace(chunked=True, members=members),
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        await cog.show_page(interaction, 1, update=True)
+        kwargs = interaction.edit_original_response.await_args.kwargs
+        self.assertIn("Logging ist nicht geladen", kwargs["embed"].description)
+        self.assertEqual(len(kwargs["embed"].fields), 2)
+        self.assertFalse(kwargs["view"].previous.disabled)
+        self.assertTrue(kwargs["view"].next.disabled)
+
+    async def test_logging_counts_only_eligible_non_bot_voice_joins(self):
+        data = {"started_at": None, "periods": {}}
+
+        class Activity:
+            async def __aenter__(self):
+                return data
+
+            async def __aexit__(self, *_args):
+                return False
+
+        cog = object.__new__(logging_package.LoggingCog)
+        cog.config = SimpleNamespace(guild=lambda _: SimpleNamespace(activity=Activity))
+        member = self.member(7, 1507736781154549891)
+        member.guild = SimpleNamespace(id=payout.GUILD_ID)
+        bot = self.member(8, 1507736702850961438, bot=True)
+        bot.guild = member.guild
+        no_channel = SimpleNamespace(channel=None)
+        in_channel = SimpleNamespace(channel=object())
+        now = dt.datetime(2026, 12, 7, tzinfo=dt.timezone.utc)
+        with patch.object(discord.utils, "utcnow", return_value=now):
+            await cog._count_activity(member, "messages")
+            await cog.count_voice_join(member, no_channel, in_channel)
+            await cog.count_voice_join(member, in_channel, SimpleNamespace(channel=object()))
+            await cog._count_activity(bot, "reactions")
+        self.assertEqual(
+            data["periods"]["2026-12-06"], {"7": {"messages": 1, "voice": 1}}
+        )
+
+    async def test_reaction_counter_and_original_logging_are_separate_listeners(self):
+        listeners = logging_package.LoggingCog.__cog_listeners__
+        self.assertIn(("on_raw_reaction_add", "count_reaction_add"), listeners)
+        self.assertIn(("on_raw_reaction_add", "on_raw_reaction_add"), listeners)
+        cog = object.__new__(logging_package.LoggingCog)
+        member = self.member(7, 1507736702850961438)
+        cog.bot = SimpleNamespace(get_guild=lambda _: SimpleNamespace(get_member=lambda _: member))
+        cog._count_activity = AsyncMock()
+        payload = SimpleNamespace(guild_id=payout.GUILD_ID, user_id=7, member=member)
+        await cog.count_reaction_add(payload)
+        cog._count_activity.assert_awaited_once_with(member, "reactions")
+
+
+if __name__ == "__main__":
+    unittest.main()

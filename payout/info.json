@@ -1,0 +1,12 @@
+{
+    "name": "Payout",
+    "short": "Payout-Stufen und Aktivitätsübersicht.",
+    "description": "Verwaltet Payout-Stufen und zeigt die Aktivitätszähler des Logging-Cogs.",
+    "end_user_data_statement": "Dieses Cog speichert Payout-Stufen pro Mitglied.",
+    "install_msg": "Payout wurde installiert. Für die Aktivitätsübersicht muss Logging geladen sein.",
+    "author": ["Kuhmuh"],
+    "required_cogs": {},
+    "requirements": [],
+    "tags": ["payout", "kuhmuh", "v2"],
+    "min_bot_version": "0.0.0"
+}

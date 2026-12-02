@@ -2,10 +2,20 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import logging
 import re
 
 import discord
 from redbot.core import Config, app_commands, commands
+
+from .activity import (
+    PERIOD,
+    TRACKED_ROLE_IDS,
+    increment_activity,
+    period_key,
+    period_start,
+    prune_activity,
+)
 
 
 GUILD_ID = 1198649628787212458
@@ -46,9 +56,13 @@ ACTION_CHOICES = [
 ]
 
 LOG_CATEGORIES = ("message", "member", "server", "voice", "join_leave")
-DEFAULT_GUILD = {"channels": {category: 0 for category in LOG_CATEGORIES}}
+DEFAULT_GUILD = {
+    "channels": {category: 0 for category in LOG_CATEGORIES},
+    "activity": {"started_at": None, "periods": {}},
+}
 LOGGED_USER_PATTERN = re.compile(r"^<@!?(\d+)>\n.* · \1$", re.DOTALL)
 PERMISSION_BATCH_SECONDS = 5
+log = logging.getLogger("red.kuhmuh.logging")
 
 
 def _category_label(value: str) -> str:
@@ -186,6 +200,47 @@ class LoggingCog(commands.Cog):
         self.config.register_guild(**DEFAULT_GUILD)
         self._handled_delete_ids: set[int] = set()
         self._pending_channel_permissions: dict[int, list[list[tuple[str, list[str]]]]] = {}
+
+    async def cog_load(self) -> None:
+        async with self.config.guild_from_id(GUILD_ID).activity() as activity:
+            if activity["started_at"] is None:
+                activity["started_at"] = discord.utils.utcnow().isoformat()
+            prune_activity(activity, discord.utils.utcnow())
+
+    async def red_delete_data_for_user(self, *, requester: str, user_id: int) -> None:
+        async with self.config.guild_from_id(GUILD_ID).activity() as activity:
+            for members in activity["periods"].values():
+                members.pop(str(user_id), None)
+
+    async def _count_activity(self, member: discord.Member, kind: str) -> None:
+        if (
+            member.guild.id != GUILD_ID
+            or member.bot
+            or not any(role.id in TRACKED_ROLE_IDS for role in member.roles)
+        ):
+            return
+        async with self.config.guild(member.guild).activity() as activity:
+            increment_activity(activity, member.id, kind, discord.utils.utcnow())
+
+    async def get_activity_snapshot(self, guild: discord.Guild) -> dict:
+        now = discord.utils.utcnow()
+        start = period_start(now)
+        async with self.config.guild(guild).activity() as activity:
+            prune_activity(activity, now)
+            periods = activity["periods"]
+            return {
+                "start": start,
+                "end": start + PERIOD,
+                "previous_start": start - PERIOD,
+                "started_at": activity["started_at"],
+                "current": periods.get(period_key(start), {}).copy(),
+                "previous": periods.get(period_key(start - PERIOD), {}).copy(),
+            }
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message) -> None:
+        if message.guild is not None and isinstance(message.author, discord.Member):
+            await self._count_activity(message.author, "messages")
 
     @app_commands.guilds(discord.Object(id=GUILD_ID))
     @app_commands.command(
@@ -490,6 +545,25 @@ class LoggingCog(commands.Cog):
         embed.add_field(name="Zeit", value=_timestamp(), inline=True)
         if await self.send_log(message.guild, "message", embed):
             self._handled_delete_ids.add(message.id)
+
+    @commands.Cog.listener("on_raw_reaction_add")
+    async def count_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
+        if payload.guild_id == GUILD_ID:
+            guild = self.bot.get_guild(GUILD_ID)
+            member = payload.member or (guild.get_member(payload.user_id) if guild else None)
+            if member is None and guild is not None:
+                try:
+                    member = await guild.fetch_member(payload.user_id)
+                except discord.HTTPException:
+                    log.warning(
+                        "Reaktion von Mitglied %s konnte nicht für Aktivität gezählt werden.",
+                        payload.user_id,
+                        exc_info=True,
+                    )
+            if member is not None:
+                await self._count_activity(member, "reactions")
+            elif guild is None:
+                log.warning("Reaktion konnte nicht gezählt werden: Server nicht im Cache.")
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
@@ -837,6 +911,16 @@ class LoggingCog(commands.Cog):
                             embed.add_field(name="Geändert von", value=_user_lines(actor), inline=True)
                         embed.add_field(name="Zeit", value=_timestamp(started), inline=False)
                         await self.send_log(after.guild, "server", embed)
+
+    @commands.Cog.listener("on_voice_state_update")
+    async def count_voice_join(
+        self,
+        member: discord.Member,
+        before: discord.VoiceState,
+        after: discord.VoiceState,
+    ) -> None:
+        if before.channel is None and after.channel is not None:
+            await self._count_activity(member, "voice")
 
     @commands.Cog.listener()
     async def on_voice_state_update(

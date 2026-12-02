@@ -43,3 +43,10 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV: Channel-Rechteänderungen desselben Channels werden zusätzlich über ein festes Fünf-Sekunden-Fenster ereignisübergreifend gebündelt. Unterschiedliche Channels bleiben getrennt; wiederholte Zustandswechsel bleiben erhalten. Bei mehreren Ereignissen wird kein einzelner Ausführender behauptet.
 - Validierung: gezielter Verhaltenstest ohne Testdatei für zeitversetzte Ereignisse, Channel-Trennung und Abbruch; Pylance-Syntaxprüfung und Diagnose sowie `git diff --check` erfolgreich. Runtime auf Discord nicht getestet.
+
+## 02.12.2026, 17:24:40 +01:00
+
+- AKTIV: Neues Cog `payout` mit privater, alphabetischer Mitgliederübersicht und dauerhaft gespeicherten Stufen 1–10; Zugriff für Owner und Admin-Rolle. Admin-Hub-Anbindung zurückgestellt. Herdengenosse wird gezählt, aber ohne weitere passende Rolle nicht angezeigt.
+- AKTIV: `logging` zählt Nachrichten, hinzugefügte Reaktionen und Voice-Beitritte je Mitglied getrennt für den aktuellen und den vorherigen 14-Tage-Zyklus. Referenz: 06.12.2026, 23:59 Uhr Europe/Berlin; keine rückwirkende Erfassung oder automatische Stufenänderung.
+- Neuer Slash-Command `/payout`; nach dem Laden aller Cogs ist ein manueller Guild-Sync erforderlich. Members-Intent und geladenes Logging-Cog werden benötigt; Details und Betriebsgrenzen stehen in `payout/README.md`.
+- Validierung: neun gezielte Verhaltenstests, Pylance-Syntaxprüfung und Importprüfung mit Red/discord.py erfolgreich. Discord-Runtime und tatsächliche Berechtigungen wurden nicht getestet.
