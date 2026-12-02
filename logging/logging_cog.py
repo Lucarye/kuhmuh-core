@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-import logging
 import re
 
 import discord
@@ -62,7 +61,6 @@ DEFAULT_GUILD = {
 }
 LOGGED_USER_PATTERN = re.compile(r"^<@!?(\d+)>\n.* · \1$", re.DOTALL)
 PERMISSION_BATCH_SECONDS = 5
-log = logging.getLogger("red.kuhmuh.logging")
 
 
 def _category_label(value: str) -> str:
@@ -548,22 +546,15 @@ class LoggingCog(commands.Cog):
 
     @commands.Cog.listener("on_raw_reaction_add")
     async def count_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
-        if payload.guild_id == GUILD_ID:
-            guild = self.bot.get_guild(GUILD_ID)
-            member = payload.member or (guild.get_member(payload.user_id) if guild else None)
-            if member is None and guild is not None:
-                try:
-                    member = await guild.fetch_member(payload.user_id)
-                except discord.HTTPException:
-                    log.warning(
-                        "Reaktion von Mitglied %s konnte nicht für Aktivität gezählt werden.",
-                        payload.user_id,
-                        exc_info=True,
-                    )
-            if member is not None:
-                await self._count_activity(member, "reactions")
-            elif guild is None:
-                log.warning("Reaktion konnte nicht gezählt werden: Server nicht im Cache.")
+        if payload.guild_id != GUILD_ID:
+            return
+        guild = self.bot.get_guild(GUILD_ID)
+        if guild is None:
+            raise RuntimeError("Reaktion konnte nicht gezählt werden: Server nicht im Cache.")
+        member = payload.member or guild.get_member(payload.user_id)
+        if member is None:
+            member = await guild.fetch_member(payload.user_id)
+        await self._count_activity(member, "reactions")
 
     @commands.Cog.listener()
     async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:

@@ -138,7 +138,7 @@ class PayoutCog(commands.Cog):
         if update:
             await interaction.response.defer()
         else:
-            await interaction.response.defer(ephemeral=True, thinking=True)
+            await interaction.response.defer(thinking=True)
         guild = interaction.guild
         if guild is None:
             await interaction.edit_original_response(content="❌ Server nicht verfügbar.", view=None)
@@ -182,16 +182,18 @@ class PayoutCog(commands.Cog):
             if started_at:
                 embed.description += f"\nErfassung seit {discord.utils.format_dt(started_at, 'f')}."
             embed.description += "\n⚠️ Vorherige Zeiten und Ausfälle des Loggings werden nicht nacherfasst."
+        lines = []
         for member in members[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]:
-            nickname = discord.utils.escape_markdown(member.display_name)
-            name = f"[{nickname}](https://discord.com/users/{member.id}) · Stufe {levels.get(str(member.id), 1)}"
+            line = f"{member.mention} · Stufe {levels.get(str(member.id), 1)}"
             if snapshot is None:
-                value = "Aktivitätszähler nicht verfügbar."
+                line += "\nAktivitätszähler nicht verfügbar."
             else:
                 current = snapshot["current"].get(str(member.id), {})
                 previous = snapshot["previous"].get(str(member.id), {})
-                value = f"Aktuell: {_counter_line(current)}\nVorher: {_counter_line(previous)}"
-            embed.add_field(name=name, value=value, inline=False)
+                line += f"\nAktuell: {_counter_line(current)}\nVorher: {_counter_line(previous)}"
+            lines.append(line)
+        if lines:
+            embed.description = (embed.description or "") + "\n\n" + "\n\n".join(lines)
         if not members:
             embed.description = (embed.description or "") + "\nKeine passenden Mitglieder gefunden."
         embed.set_footer(
@@ -199,5 +201,8 @@ class PayoutCog(commands.Cog):
             "Ändern mit /payout Mitglied und Stufe"
         )
         await interaction.edit_original_response(
-            content=None, embed=embed, view=PayoutView(self, page, len(members))
+            content=None,
+            embed=embed,
+            view=PayoutView(self, page, len(members)),
+            allowed_mentions=discord.AllowedMentions.none(),
         )

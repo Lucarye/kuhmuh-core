@@ -1,5 +1,6 @@
 import datetime as dt
 import importlib.util
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -26,6 +27,27 @@ payout = load_module("test_payout_cog", ROOT / "payout" / "payout_cog.py")
 
 
 class ActivityTests(unittest.TestCase):
+    def test_logging_cog_loads_under_its_real_package_name(self):
+        script = """
+import importlib.util
+import sys
+import discord, redbot.core
+path = sys.argv[1]
+spec = importlib.util.spec_from_file_location('logging', path, submodule_search_locations=[sys.argv[2]])
+module = importlib.util.module_from_spec(spec)
+sys.modules['logging'] = module
+spec.loader.exec_module(module)
+assert module.LoggingCog
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, str(ROOT / "logging" / "__init__.py"), str(ROOT / "logging")],
+            cwd=ROOT.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_sunday_boundary_and_previous_period(self):
         before = dt.datetime(2026, 12, 6, 22, 58, tzinfo=dt.timezone.utc)
         after = dt.datetime(2026, 12, 6, 22, 59, tzinfo=dt.timezone.utc)
@@ -112,15 +134,17 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             edit_original_response=AsyncMock(),
         )
         await cog.show_page(interaction, 0)
-        embed = interaction.edit_original_response.await_args.kwargs["embed"]
-        view = interaction.edit_original_response.await_args.kwargs["view"]
-        self.assertEqual(len(embed.fields), 10)
-        self.assertIn("Name 01", embed.fields[0].name)
-        self.assertIn("discord.com/users/1", embed.fields[0].name)
-        self.assertIn("Stufe 8", embed.fields[0].name)
-        self.assertIn("Nachrichten 3", embed.fields[0].value)
-        self.assertIn("Voice-Beitritte 2", embed.fields[0].value)
-        self.assertIn("Stufe 1", embed.fields[1].name)
+        kwargs = interaction.edit_original_response.await_args.kwargs
+        embed = kwargs["embed"]
+        view = kwargs["view"]
+        interaction.response.defer.assert_awaited_once_with(thinking=True)
+        self.assertIn("<@1> · Stufe 8", embed.description)
+        self.assertIn("<@2> · Stufe 1", embed.description)
+        self.assertLess(embed.description.index("<@1>"), embed.description.index("<@2>"))
+        self.assertNotIn("<@11>", embed.description)
+        self.assertIn("Nachrichten 3", embed.description)
+        self.assertIn("Voice-Beitritte 2", embed.description)
+        self.assertEqual(kwargs["allowed_mentions"].to_dict(), {"parse": []})
         self.assertTrue(view.previous.disabled)
         self.assertFalse(view.next.disabled)
 
@@ -169,7 +193,8 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         await cog.show_page(interaction, 1, update=True)
         kwargs = interaction.edit_original_response.await_args.kwargs
         self.assertIn("Logging ist nicht geladen", kwargs["embed"].description)
-        self.assertEqual(len(kwargs["embed"].fields), 2)
+        self.assertIn("<@10> · Stufe 1", kwargs["embed"].description)
+        self.assertIn("<@11> · Stufe 1", kwargs["embed"].description)
         self.assertFalse(kwargs["view"].previous.disabled)
         self.assertTrue(kwargs["view"].next.disabled)
 

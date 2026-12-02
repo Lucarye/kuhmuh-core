@@ -1,8 +1,8 @@
 # Payout
 
-- `/payout` zeigt die alphabetische Übersicht mit Profil-Links und jeweils zehn Mitgliedern pro Seite.
+- `/payout` zeigt die alphabetische Übersicht mit anklickbaren Profil-Mentions und jeweils zehn Mitgliedern pro Seite, ohne Benachrichtigungen auszulösen.
 - `/payout mitglied:<Mitglied> stufe:<1–10>` speichert eine Stufe dauerhaft. Ohne gespeicherten Wert gilt Stufe 1; Änderungen bleiben auch beim Zykluswechsel erhalten.
-- Zugriff haben ausschließlich der Owner und Mitglieder mit der Admin-Rolle. Die Übersicht ist nur für die ausführende Person sichtbar. Eine Admin-Hub-Anbindung ist vorerst zurückgestellt.
+- Den Befehl und die Seitensteuerung dürfen ausschließlich der Owner und Mitglieder mit der Admin-Rolle bedienen. Die Übersicht ist für alle sichtbar, die den Kanal lesen können. Eine Admin-Hub-Anbindung ist vorerst zurückgestellt.
 - Angezeigt werden Mitglieder mit mindestens einer der im Cog hinterlegten Rollen. Mitglieder, die ausschließlich die Rolle Herdengenosse haben, werden nicht angezeigt, aber ihre Aktivitäten werden mitgezählt.
 
 ## Aktivität

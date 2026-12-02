@@ -46,7 +46,13 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 ## 02.12.2026, 17:24:40 +01:00
 
-- AKTIV: Neues Cog `payout` mit privater, alphabetischer Mitgliederübersicht und dauerhaft gespeicherten Stufen 1–10; Zugriff für Owner und Admin-Rolle. Admin-Hub-Anbindung zurückgestellt. Herdengenosse wird gezählt, aber ohne weitere passende Rolle nicht angezeigt.
+- AKTIV, Sichtbarkeit und Profildarstellung angepasst am 02.12.2026, 17:36:41 +01:00: Neues Cog `payout` mit privater, alphabetischer Mitgliederübersicht und dauerhaft gespeicherten Stufen 1–10; Zugriff für Owner und Admin-Rolle. Admin-Hub-Anbindung zurückgestellt. Herdengenosse wird gezählt, aber ohne weitere passende Rolle nicht angezeigt.
 - AKTIV: `logging` zählt Nachrichten, hinzugefügte Reaktionen und Voice-Beitritte je Mitglied getrennt für den aktuellen und den vorherigen 14-Tage-Zyklus. Referenz: 06.12.2026, 23:59 Uhr Europe/Berlin; keine rückwirkende Erfassung oder automatische Stufenänderung.
 - Neuer Slash-Command `/payout`; nach dem Laden aller Cogs ist ein manueller Guild-Sync erforderlich. Members-Intent und geladenes Logging-Cog werden benötigt; Details und Betriebsgrenzen stehen in `payout/README.md`.
 - Validierung: neun gezielte Verhaltenstests, Pylance-Syntaxprüfung und Importprüfung mit Red/discord.py erfolgreich. Discord-Runtime und tatsächliche Berechtigungen wurden nicht getestet.
+
+## 02.12.2026, 17:36:41 +01:00
+
+- AKTIV: Namenskonflikt beim Laden des Cogs `logging` behoben. Fehler bei der Erfassung von Reaktionen werden weiterhin über das Ereignis-Fehlerhandling gemeldet.
+- AKTIV: `/payout` veröffentlicht die Übersicht im aufrufenden Channel. Die Mitglieder erscheinen als anklickbare Mentions ohne Benachrichtigung; Steuerung und Änderungen bleiben Owner und Admin vorbehalten.
+- Validierung: zehn gezielte Verhaltenstests einschließlich Import unter dem tatsächlichen Paketnamen `logging`, Pylance-Syntaxprüfungen und `git diff --check` erfolgreich. Darstellung und Laden auf dem laufenden Discord-Bot nicht getestet; kein Slash-Sync erforderlich, da die Command-Definition unverändert ist.
