@@ -31,10 +31,15 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 ## 02.12.2026, 16:16:35 +01:00
 
-- AKTIV: Channel-Rechteänderungen pro Ereignis und Mitglieds-Rollenänderungen zusammengefasst; große Ausgaben werden an Discord-Embed-Grenzen aufgeteilt. Audit-Log-Abfragen erfolgen einmal pro Änderungsereignis. Berechtigungs-Aliase werden nicht mehr doppelt protokolliert; Logging-Beispiele angepasst.
-- Zielchannel und Logging-Kategorien bleiben unverändert. Separate Discord-Ereignisse werden nicht zeitlich zusammengeführt.
+- AKTIV, Channel-Rechteänderungen angepasst am 02.12.2026, 16:29:15 +01:00: Channel-Rechteänderungen pro Ereignis und Mitglieds-Rollenänderungen zusammengefasst; große Ausgaben werden an Discord-Embed-Grenzen aufgeteilt. Audit-Log-Abfragen erfolgen einmal pro Änderungsereignis. Berechtigungs-Aliase werden nicht mehr doppelt protokolliert; Logging-Beispiele angepasst.
+- Zielchannel und Logging-Kategorien bleiben unverändert. ÜBERHOLT seit 02.12.2026, 16:29:15 +01:00: Separate Discord-Ereignisse werden nicht zeitlich zusammengeführt.
 - Validierung: sechs gezielte Tests, Python-Kompilierung, Pylance-Diagnose und `git diff --check` erfolgreich. Runtime auf Discord nicht getestet.
 
 ## 02.12.2026, 16:18:54 +01:00
 
 - AKTIV: Die für die obige Validierung angelegte separate Testdatei auf Wunsch entfernt; die Cog-Änderung bleibt bestehen.
+
+## 02.12.2026, 16:29:15 +01:00
+
+- AKTIV: Channel-Rechteänderungen desselben Channels werden zusätzlich über ein festes Fünf-Sekunden-Fenster ereignisübergreifend gebündelt. Unterschiedliche Channels bleiben getrennt; wiederholte Zustandswechsel bleiben erhalten. Bei mehreren Ereignissen wird kein einzelner Ausführender behauptet.
+- Validierung: gezielter Verhaltenstest ohne Testdatei für zeitversetzte Ereignisse, Channel-Trennung und Abbruch; Pylance-Syntaxprüfung und Diagnose sowie `git diff --check` erfolgreich. Runtime auf Discord nicht getestet.

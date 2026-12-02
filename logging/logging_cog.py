@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import re
 
@@ -47,6 +48,7 @@ ACTION_CHOICES = [
 LOG_CATEGORIES = ("message", "member", "server", "voice", "join_leave")
 DEFAULT_GUILD = {"channels": {category: 0 for category in LOG_CATEGORIES}}
 LOGGED_USER_PATTERN = re.compile(r"^<@!?(\d+)>\n.* · \1$", re.DOTALL)
+PERMISSION_BATCH_SECONDS = 5
 
 
 def _category_label(value: str) -> str:
@@ -183,6 +185,7 @@ class LoggingCog(commands.Cog):
         self.config = Config.get_conf(self, identifier=0x4B55484D554C4F47, force_registration=True)
         self.config.register_guild(**DEFAULT_GUILD)
         self._handled_delete_ids: set[int] = set()
+        self._pending_channel_permissions: dict[int, list[list[tuple[str, list[str]]]]] = {}
 
     @app_commands.guilds(discord.Object(id=GUILD_ID))
     @app_commands.command(
@@ -806,14 +809,34 @@ class LoggingCog(commands.Cog):
                     [f"{label}: {old_state} → {new_state}" for label, old_state, new_state in changes],
                 ))
         if groups:
-            actor = await self._audit_actor(after.guild, discord.AuditLogAction.channel_update, after.id)
-            for description in _log_descriptions(groups):
-                embed = _embed("server", "Channel-Rechte geändert", description)
-                embed.add_field(name="Channel", value=after.mention, inline=True)
-                if actor is not None:
-                    embed.add_field(name="Geändert von", value=_user_lines(actor), inline=True)
-                embed.add_field(name="Zeit", value=_timestamp(), inline=False)
-                await self.send_log(after.guild, "server", embed)
+            pending = self._pending_channel_permissions.get(after.id)
+            first = pending is None
+            if pending is None:
+                pending = []
+                self._pending_channel_permissions[after.id] = pending
+            pending.append(groups)
+            if first:
+                started = discord.utils.utcnow()
+                try:
+                    await asyncio.sleep(PERMISSION_BATCH_SECONDS)
+                finally:
+                    self._pending_channel_permissions.pop(after.id)
+                    combined: dict[str, list[str]] = {}
+                    for event_groups in pending:
+                        for target, lines in event_groups:
+                            combined.setdefault(target, []).extend(lines)
+                    actor = None
+                    if len(pending) == 1:
+                        actor = await self._audit_actor(
+                            after.guild, discord.AuditLogAction.channel_update, after.id
+                        )
+                    for description in _log_descriptions(list(combined.items())):
+                        embed = _embed("server", "Channel-Rechte geändert", description)
+                        embed.add_field(name="Channel", value=after.mention, inline=True)
+                        if actor is not None:
+                            embed.add_field(name="Geändert von", value=_user_lines(actor), inline=True)
+                        embed.add_field(name="Zeit", value=_timestamp(started), inline=False)
+                        await self.send_log(after.guild, "server", embed)
 
     @commands.Cog.listener()
     async def on_voice_state_update(
