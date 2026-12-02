@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import discord
 from discord import app_commands
 from redbot.core import commands
 
-from adminhub.registry import AdminAction, AdminCommandInfo, AdminPanel
 from .service import KuhmuhUpdateService
+
+if TYPE_CHECKING:
+    from adminhub.registry import AdminPanel
 
 
 GUILD_ID = 1198649628787212458
@@ -81,7 +85,6 @@ class KuhmuhUpdateV2(commands.Cog):
     def __init__(self, bot) -> None:
         self.bot = bot
         self.service = KuhmuhUpdateService(bot)
-        self.admin_hub = None
         self.stored_cogs_cache: dict[str, dict[str, str]] = {}
 
     async def refresh_cache(self) -> None:
@@ -139,15 +142,18 @@ class KuhmuhUpdateV2(commands.Cog):
         await interaction.response.send_modal(AddCogModal(self))
 
     async def refresh_panel(self, interaction: discord.Interaction) -> None:
-        if self.admin_hub is None:
+        admin_hub = self.bot.get_cog("AdminHubCog")
+        if admin_hub is None:
             await interaction.response.send_message("Admin-Hub ist nicht verfügbar.", ephemeral=True)
             return
         await interaction.response.edit_message(
             embed=await self.build_embed(interaction),
-            view=self.admin_hub.build_panel_view("kuhmuhupdate_v2"),
+            view=admin_hub.build_panel_view("kuhmuhupdate_v2"),
         )
 
     def get_admin_panel(self) -> AdminPanel:
+        from adminhub.registry import AdminAction, AdminCommandInfo, AdminPanel
+
         return AdminPanel(
             key="kuhmuhupdate_v2",
             label="KuhmuhUpdate V2",
@@ -211,5 +217,4 @@ class KuhmuhUpdateV2(commands.Cog):
     async def cog_load(self) -> None:
         admin_hub = self.bot.get_cog("AdminHubCog")
         if admin_hub is not None and self.ADMIN_HUB_ENABLED:
-            self.admin_hub = admin_hub
             admin_hub.register_panel(self.get_admin_panel())

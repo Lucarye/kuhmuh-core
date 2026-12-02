@@ -4,6 +4,12 @@
 
 Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`../Änderungen.md`](../Änderungen.md), unter anderem die Historie zu `V2/adminhub` und `V2/kuhmuhupdate_v2` bis 12.09.2026, 23:39:25 Uhr.
 
+## 02.12.2026, 21:11:51 +01:00
+
+- AKTIV: Das Cog-Verzeichnis `logging` in `kuhmuh_logging` umbenannt, damit es Pythons Standardmodul `logging` nicht mehr überschattet. Der Slash-Command `/logging` bleibt unverändert.
+- `kuhmuhupdate_v2` importiert Admin-Hub-Paneltypen erst beim Erstellen des Panels. Der Admin-Hub registriert nun auch bereits geladene Opt-in-Cogs, damit die Lade-Reihenfolge keine fehlgeschlagenen Imports oder fehlenden Panels verursacht.
+- Validierung: Python-Syntax, `info.json` und Standardbibliotheksauflösung von `logging` geprüft. Der fokussierte Unittest-Lauf war in der lokalen Python-3.13-Umgebung mangels `discord` nicht ausführbar; Pylance meldet keine Fehler in den geänderten Laufzeitdateien.
+
 ## 27.09.2026, 21:31:01 +02:00
 
 - AKTIV: V1 und V2 als eigenständige Repositories dokumentiert. `Analyse.md`, `Änderungen.md` und `Patchnotes.md` für V2 unter `V2/` neu angelegt.

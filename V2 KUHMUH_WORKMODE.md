@@ -9,7 +9,7 @@ Diese Datei beschreibt die Arbeitsweise fuer die Arbeit am V2-Repositoryteil (`V
 - Erst den realen Ist-Stand pruefen, dann entscheiden und aendern.
 - Keine Annahmen ueber Dateien, Commands, Ladezustaende oder Abhaengigkeiten treffen.
 - V1, V2 und separat verwaltete Repositories als unterschiedliche Staende behandeln.
-- `V2/logging` und `V1/willkommen` sind als Arbeitsreferenzen festgelegt. Diese Einordnung ist keine ungepruefte Aussage ueber den vollstaendigen Runtime- oder Repository-Stand.
+- `V2/kuhmuh_logging` und `V1/willkommen` sind als Arbeitsreferenzen festgelegt. Diese Einordnung ist keine ungepruefte Aussage ueber den vollstaendigen Runtime- oder Repository-Stand.
 - Aenderungen auf den kleinstmoeglichen fachlich sinnvollen Bereich begrenzen.
 
 ### Annahmen und Schaetzungen

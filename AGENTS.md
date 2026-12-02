@@ -5,7 +5,7 @@ Quelle: `V2 KUHMUH_RULEBOOK.md` (v1.12) und `V2 KUHMUH_WORKMODE.md`.
 
 ## Projekt
 
-- Dieses Repo (`Lucarye/kuhmuh-core`) ist **V2**: Red-DiscordBot-Cogs (`adminhub`, `groupfinder`, `kuhmuhupdate_v2`, `logging`). Wo die Quell-Dokumente `V2/` schreiben, ist der Repo-Root gemeint.
+- Dieses Repo (`Lucarye/kuhmuh-core`) ist **V2**: Red-DiscordBot-Cogs (`adminhub`, `groupfinder`, `kuhmuhupdate_v2`, `kuhmuh_logging`). Wo die Quell-Dokumente `V2/` schreiben, ist der Repo-Root gemeint.
 - **V1** ist ein eigenständiges Repo (`Lucarye/kuhmuh-cogs`, lokal `../kuhmuh-cogs`). V1 und V2 nicht vermischen, V1-Dateien nie ändern.
 - Das laufende Bot-System besteht aus mehreren Repos. Ein Cog gilt erst als entfernt, wenn Repo und Red-Ladezustand geklärt sind. Repo-Bestand, installierte Cogs, registrierte Commands und Runtime getrennt erfassen.
 - Community-Cogs fallen nicht unter diese Regeln.
@@ -67,7 +67,7 @@ Vor dem ersten Edit an einem neuen Cog fragen, ob er in den Admin-Hub soll. Antw
 - Guild-spezifische Werte nur wenn fachlich nötig. Rollen-, Channel-, Guild- und Repo-Abhängigkeiten im Code oder in der Doku eindeutig erkennbar machen.
 - Berechtigungsprüfungen (Owner, Admin, Rolle, `manage_guild`) im jeweiligen Cog nachvollziehbar. Massenänderungen brauchen bewusste Freigabe.
 - Automatisierung ersetzt keine Berechtigungsprüfung. Hintergrundtasks brauchen nachvollziehbares Start-, Stop- und Fehlerhandling; Retries, Locks, Cooldowns begründet und begrenzt.
-- `logging` ist Referenz-Cog für neue Arbeiten (V1-Referenz: `willkommen`), aber kein Beleg für eine einheitliche Struktur.
+- `kuhmuh_logging` ist Referenz-Cog für neue Arbeiten (V1-Referenz: `willkommen`), aber kein Beleg für eine einheitliche Struktur.
 
 ### Slash-Commands
 

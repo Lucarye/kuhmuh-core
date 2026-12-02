@@ -22,26 +22,36 @@ def load_module(name, path, *, package=False):
     return module
 
 
-logging_package = load_module("test_logging_cog", ROOT / "logging" / "__init__.py", package=True)
-activity = sys.modules["test_logging_cog.activity"]
+logging_package = load_module("kuhmuh_logging", ROOT / "kuhmuh_logging" / "__init__.py", package=True)
+activity = sys.modules["kuhmuh_logging.activity"]
 payout = load_module("test_payout_cog", ROOT / "payout" / "payout_cog.py")
 
 
 class ActivityTests(unittest.TestCase):
-    def test_logging_cog_loads_under_its_real_package_name(self):
+    def test_logging_cog_does_not_shadow_stdlib_logging(self):
         script = """
-import importlib.util
 import sys
+sys.path.insert(0, sys.argv[1])
+import logging
+assert callable(logging.getLogger)
+import importlib.util
 import discord, redbot.core
-path = sys.argv[1]
-spec = importlib.util.spec_from_file_location('logging', path, submodule_search_locations=[sys.argv[2]])
+path = sys.argv[2]
+spec = importlib.util.spec_from_file_location('kuhmuh_logging', path, submodule_search_locations=[sys.argv[3]])
 module = importlib.util.module_from_spec(spec)
-sys.modules['logging'] = module
+sys.modules['kuhmuh_logging'] = module
 spec.loader.exec_module(module)
 assert module.LoggingCog
 """
         result = subprocess.run(
-            [sys.executable, "-c", script, str(ROOT / "logging" / "__init__.py"), str(ROOT / "logging")],
+            [
+                sys.executable,
+                "-c",
+                script,
+                str(ROOT),
+                str(ROOT / "kuhmuh_logging" / "__init__.py"),
+                str(ROOT / "kuhmuh_logging"),
+            ],
             cwd=ROOT.parent,
             capture_output=True,
             text=True,

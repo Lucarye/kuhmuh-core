@@ -65,7 +65,7 @@ Eigene Cogs bilden die Kernarchitektur. Community-Cogs sind nicht Bestandteil di
 - V1 und V2 sind unterschiedliche Entwicklungsstände und werden nicht unkontrolliert vermischt.
 - Der bestehende V1-Code wird nicht nachträglich als einheitlich geplante Architektur ausgegeben.
 - Verbesserungen am gewachsenen Bestand erfolgen schrittweise und berücksichtigen laufende Commands, gespeicherte Daten und bestehende Integrationen.
-- `V2/logging` und `V1/willkommen` gelten aktuell als Referenz-Cogs. Sie sind Referenzen für neue Arbeiten, aber keine Behauptung, dass V1 und V2 bereits dieselbe Struktur besitzen.
+- `V2/kuhmuh_logging` und `V1/willkommen` gelten aktuell als Referenz-Cogs. Sie sind Referenzen für neue Arbeiten, aber keine Behauptung, dass V1 und V2 bereits dieselbe Struktur besitzen.
 
 ### 3.3 Konfiguration und Daten
 
