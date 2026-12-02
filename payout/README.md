@@ -1,6 +1,7 @@
 # Payout
 
 - `/payout` zeigt die alphabetische Übersicht mit anklickbaren Profil-Mentions und jeweils zehn Mitgliedern pro Seite, ohne Benachrichtigungen auszulösen.
+- Die Nachricht bleibt im Kanal stehen, ist aber eine Momentaufnahme. Die Seitenbuttons laufen drei Minuten nach der letzten Interaktion ab und überleben keinen Bot-Neustart; nach dem Neuladen des Cogs ist ihre Funktion nicht garantiert. Danach `/payout` erneut aufrufen.
 - `/payout mitglied:<Mitglied> stufe:<1–10>` speichert eine Stufe dauerhaft. Ohne gespeicherten Wert gilt Stufe 1; Änderungen bleiben auch beim Zykluswechsel erhalten.
 - Den Befehl und die Seitensteuerung dürfen ausschließlich der Owner und Mitglieder mit der Admin-Rolle bedienen. Die Übersicht ist für alle sichtbar, die den Kanal lesen können. Eine Admin-Hub-Anbindung ist vorerst zurückgestellt.
 - Angezeigt werden Mitglieder mit mindestens einer der im Cog hinterlegten Rollen. Mitglieder, die ausschließlich die Rolle Herdengenosse haben, werden nicht angezeigt, aber ihre Aktivitäten werden mitgezählt.

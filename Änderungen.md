@@ -56,3 +56,10 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 - AKTIV: Namenskonflikt beim Laden des Cogs `logging` behoben. Fehler bei der Erfassung von Reaktionen werden weiterhin über das Ereignis-Fehlerhandling gemeldet.
 - AKTIV: `/payout` veröffentlicht die Übersicht im aufrufenden Channel. Die Mitglieder erscheinen als anklickbare Mentions ohne Benachrichtigung; Steuerung und Änderungen bleiben Owner und Admin vorbehalten.
 - Validierung: zehn gezielte Verhaltenstests einschließlich Import unter dem tatsächlichen Paketnamen `logging`, Pylance-Syntaxprüfungen und `git diff --check` erfolgreich. Darstellung und Laden auf dem laufenden Discord-Bot nicht getestet; kein Slash-Sync erforderlich, da die Command-Definition unverändert ist.
+
+## 02.12.2026, 17:44:52 +01:00
+
+- AKTIV: Payout-Stufen fett formatiert; die vorherige Aktivitätszeile beginnt testweise mit `-#`.
+- AKTIV: Seitenwechsel bestätigen Interaktionen sofort und verarbeiten schnelle Klicks pro Ansicht nacheinander. Die bestehende Ansicht wird weiterverwendet; bei fehlgeschlagener Bearbeitung bleibt die vorherige Seite aktiv.
+- Die Nachricht bleibt im Channel, die Buttons laufen nach drei Minuten Inaktivität ab und überleben keinen Bot-Neustart; beim Neuladen des Cogs ist ihre Funktion nicht garantiert. Persistente Buttons wurden nicht eingeführt.
+- Validierung: zwölf gezielte Verhaltenstests einschließlich überlappender Klicks und fehlgeschlagener Bearbeitung, Pylance-Syntaxprüfung und `git diff --check` erfolgreich. Discord-Darstellung von `-#` und Runtime-Verhalten auf dem Bot sind noch zu prüfen.

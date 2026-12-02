@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import importlib.util
 import subprocess
@@ -138,12 +139,12 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         embed = kwargs["embed"]
         view = kwargs["view"]
         interaction.response.defer.assert_awaited_once_with(thinking=True)
-        self.assertIn("<@1> · Stufe 8", embed.description)
-        self.assertIn("<@2> · Stufe 1", embed.description)
+        self.assertIn("<@1> · **Stufe 8**", embed.description)
+        self.assertIn("<@2> · **Stufe 1**", embed.description)
         self.assertLess(embed.description.index("<@1>"), embed.description.index("<@2>"))
         self.assertNotIn("<@11>", embed.description)
         self.assertIn("Nachrichten 3", embed.description)
-        self.assertIn("Voice-Beitritte 2", embed.description)
+        self.assertIn("\n-# Vorher: Nachrichten 0 · Reaktionen 0 · Voice-Beitritte 2", embed.description)
         self.assertEqual(kwargs["allowed_mentions"].to_dict(), {"parse": []})
         self.assertTrue(view.previous.disabled)
         self.assertFalse(view.next.disabled)
@@ -190,13 +191,73 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             response=SimpleNamespace(defer=AsyncMock()),
             edit_original_response=AsyncMock(),
         )
-        await cog.show_page(interaction, 1, update=True)
+        view = payout.PayoutView(cog, 0, len(members))
+        await view.next.callback(interaction)
         kwargs = interaction.edit_original_response.await_args.kwargs
         self.assertIn("Logging ist nicht geladen", kwargs["embed"].description)
-        self.assertIn("<@10> · Stufe 1", kwargs["embed"].description)
-        self.assertIn("<@11> · Stufe 1", kwargs["embed"].description)
+        self.assertIn("<@10> · **Stufe 1**", kwargs["embed"].description)
+        self.assertIn("<@11> · **Stufe 1**", kwargs["embed"].description)
         self.assertFalse(kwargs["view"].previous.disabled)
         self.assertTrue(kwargs["view"].next.disabled)
+
+    async def test_fast_clicks_are_acknowledged_and_advance_in_order(self):
+        members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(30)]
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(
+            guild=lambda _: SimpleNamespace(levels=AsyncMock(return_value={}))
+        )
+        cog.bot = SimpleNamespace(get_cog=lambda _: None)
+        guild = SimpleNamespace(chunked=True, members=members)
+        first_edit_started = asyncio.Event()
+        finish_first_edit = asyncio.Event()
+
+        async def slow_edit(**_kwargs):
+            first_edit_started.set()
+            await finish_first_edit.wait()
+
+        first = SimpleNamespace(
+            guild=guild,
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(side_effect=slow_edit),
+        )
+        second = SimpleNamespace(
+            guild=guild,
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(),
+        )
+        view = payout.PayoutView(cog, 0, len(members))
+        first_click = asyncio.create_task(view.next.callback(first))
+        await first_edit_started.wait()
+        second_click = asyncio.create_task(view.next.callback(second))
+        await asyncio.sleep(0)
+        second.response.defer.assert_awaited_once()
+        finish_first_edit.set()
+        await asyncio.gather(first_click, second_click)
+        first_result = first.edit_original_response.await_args.kwargs
+        second_result = second.edit_original_response.await_args.kwargs
+        self.assertIs(first_result["view"], view)
+        self.assertIs(second_result["view"], view)
+        self.assertIn("<@20> · **Stufe 1**", second_result["embed"].description)
+        self.assertEqual(view.page, 2)
+
+    async def test_failed_page_edit_does_not_advance_the_view(self):
+        members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(20)]
+        cog = object.__new__(payout.PayoutCog)
+        cog.config = SimpleNamespace(
+            guild=lambda _: SimpleNamespace(levels=AsyncMock(return_value={}))
+        )
+        cog.bot = SimpleNamespace(get_cog=lambda _: None)
+        interaction = SimpleNamespace(
+            guild=SimpleNamespace(chunked=True, members=members),
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(side_effect=TimeoutError),
+        )
+        view = payout.PayoutView(cog, 0, len(members))
+        with self.assertRaises(TimeoutError):
+            await view.next.callback(interaction)
+        self.assertEqual(view.page, 0)
+        self.assertTrue(view.previous.disabled)
+        self.assertFalse(view.next.disabled)
 
     async def test_logging_counts_only_eligible_non_bot_voice_joins(self):
         data = {"started_at": None, "periods": {}}

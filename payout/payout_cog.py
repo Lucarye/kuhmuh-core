@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import unicodedata
 
@@ -56,9 +57,18 @@ class PayoutView(discord.ui.View):
     def __init__(self, cog: PayoutCog, page: int, total: int) -> None:
         super().__init__(timeout=180)
         self.cog = cog
+        self._page_lock = asyncio.Lock()
+        self.set_page(page, total)
+
+    def set_page(self, page: int, total: int) -> None:
         self.page = page
         self.previous.disabled = page <= 0
         self.next.disabled = (page + 1) * PAGE_SIZE >= total
+
+    async def change_page(self, interaction: discord.Interaction, step: int) -> None:
+        await interaction.response.defer()
+        async with self._page_lock:
+            await self.cog.show_page(interaction, self.page + step, view=self)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if authorized(interaction):
@@ -70,11 +80,11 @@ class PayoutView(discord.ui.View):
 
     @discord.ui.button(label="Zurück", style=discord.ButtonStyle.secondary)
     async def previous(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
-        await self.cog.show_page(interaction, self.page - 1, update=True)
+        await self.change_page(interaction, -1)
 
     @discord.ui.button(label="Weiter", style=discord.ButtonStyle.secondary)
     async def next(self, interaction: discord.Interaction, _button: discord.ui.Button) -> None:
-        await self.cog.show_page(interaction, self.page + 1, update=True)
+        await self.change_page(interaction, 1)
 
 
 class PayoutCog(commands.Cog):
@@ -133,11 +143,9 @@ class PayoutCog(commands.Cog):
         await self.show_page(interaction, 0)
 
     async def show_page(
-        self, interaction: discord.Interaction, page: int, *, update: bool = False
+        self, interaction: discord.Interaction, page: int, *, view: PayoutView | None = None
     ) -> None:
-        if update:
-            await interaction.response.defer()
-        else:
+        if view is None:
             await interaction.response.defer(thinking=True)
         guild = interaction.guild
         if guild is None:
@@ -184,13 +192,13 @@ class PayoutCog(commands.Cog):
             embed.description += "\n⚠️ Vorherige Zeiten und Ausfälle des Loggings werden nicht nacherfasst."
         lines = []
         for member in members[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]:
-            line = f"{member.mention} · Stufe {levels.get(str(member.id), 1)}"
+            line = f"{member.mention} · **Stufe {levels.get(str(member.id), 1)}**"
             if snapshot is None:
                 line += "\nAktivitätszähler nicht verfügbar."
             else:
                 current = snapshot["current"].get(str(member.id), {})
                 previous = snapshot["previous"].get(str(member.id), {})
-                line += f"\nAktuell: {_counter_line(current)}\nVorher: {_counter_line(previous)}"
+                line += f"\nAktuell: {_counter_line(current)}\n-# Vorher: {_counter_line(previous)}"
             lines.append(line)
         if lines:
             embed.description = (embed.description or "") + "\n\n" + "\n\n".join(lines)
@@ -200,9 +208,17 @@ class PayoutCog(commands.Cog):
             text=f"Seite {page + 1}/{max(1, (len(members) + PAGE_SIZE - 1) // PAGE_SIZE)} · "
             "Ändern mit /payout Mitglied und Stufe"
         )
-        await interaction.edit_original_response(
-            content=None,
-            embed=embed,
-            view=PayoutView(self, page, len(members)),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        if view is None:
+            view = PayoutView(self, page, len(members))
+        previous_page = view.page
+        view.set_page(page, len(members))
+        try:
+            await interaction.edit_original_response(
+                content=None,
+                embed=embed,
+                view=view,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except (discord.HTTPException, TimeoutError):
+            view.set_page(previous_page, len(members))
+            raise
