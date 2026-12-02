@@ -28,3 +28,13 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 - Parallel in V1 (`kuhmuh-cogs`): Syncs in `export`, `gruppensuche`, `gruppensuche_test`, `gruppenübersicht` entfernt, `kuhmuhupdate` gelöscht.
 - Validierung: `uv run ruff check --no-cache --select F adminhub logging` ohne Befund; Grep über beide Repos findet keine `tree.sync`/`add_command`/`remove_command`-Aufrufe mehr.
 - Offen: Runtime nicht getestet. Nach Deploy einmalig `[p]slash sync <GUILD_ID>` mit allen geladenen Cogs, danach Command-IDs vor/nach Neustart vergleichen. Berechtigungen der zuletzt neu angelegten Commands einmalig neu setzen.
+
+## 02.12.2026, 16:16:35 +01:00
+
+- AKTIV: Channel-Rechteänderungen pro Ereignis und Mitglieds-Rollenänderungen zusammengefasst; große Ausgaben werden an Discord-Embed-Grenzen aufgeteilt. Audit-Log-Abfragen erfolgen einmal pro Änderungsereignis. Berechtigungs-Aliase werden nicht mehr doppelt protokolliert; Logging-Beispiele angepasst.
+- Zielchannel und Logging-Kategorien bleiben unverändert. Separate Discord-Ereignisse werden nicht zeitlich zusammengeführt.
+- Validierung: sechs gezielte Tests, Python-Kompilierung, Pylance-Diagnose und `git diff --check` erfolgreich. Runtime auf Discord nicht getestet.
+
+## 02.12.2026, 16:18:54 +01:00
+
+- AKTIV: Die für die obige Validierung angelegte separate Testdatei auf Wunsch entfernt; die Cog-Änderung bleibt bestehen.

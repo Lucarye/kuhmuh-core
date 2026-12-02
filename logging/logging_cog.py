@@ -83,6 +83,24 @@ def _changed_permissions(changes: list[tuple[str, str, str]]) -> str:
     return "\n".join(f"{label}: {before} → {after}" for label, before, after in changes)
 
 
+def _log_descriptions(groups: list[tuple[str, list[str]]]) -> list[str]:
+    descriptions = []
+    current = ""
+    for heading, lines in groups:
+        first = True
+        for line in lines:
+            prefix = (("\n\n" if current else "") + f"**{heading}**\n") if first else "\n"
+            if len(current) + len(prefix) + len(line) > 3500:
+                descriptions.append(current)
+                current = ""
+                prefix = f"**{heading}**\n"
+            current += prefix + line
+            first = False
+    if current:
+        descriptions.append(current)
+    return descriptions
+
+
 def _bool_state(value: bool) -> str:
     return "✅" if value else "❌"
 
@@ -111,6 +129,7 @@ def _deleted_message_content(message: discord.Message | None) -> str:
 
 
 PERMISSION_LABELS = {
+    "read_messages": "Kanal ansehen",
     "view_channel": "Kanal ansehen",
     "send_messages": "Nachrichten senden",
     "attach_files": "Dateien anhängen",
@@ -546,23 +565,26 @@ class LoggingCog(commands.Cog):
             return
         before_roles = {role.id: role for role in before.roles}
         after_roles = {role.id: role for role in after.roles}
-        added_roles = [after_roles[role_id] for role_id in after_roles.keys() - before_roles.keys()]
-        removed_roles = [before_roles[role_id] for role_id in before_roles.keys() - after_roles.keys()]
-        for role, title in [(role, "Rolle hinzugefügt") for role in added_roles] + [
-            (role, "Rolle entfernt") for role in removed_roles
-        ]:
-            embed = _embed("member", title)
-            embed.add_field(name="Mitglied", value=_user_lines(after), inline=False)
-            embed.add_field(name="Rolle", value=role.mention, inline=True)
+        added_roles = [after_roles[role_id] for role_id in sorted(after_roles.keys() - before_roles.keys())]
+        removed_roles = [before_roles[role_id] for role_id in sorted(before_roles.keys() - after_roles.keys())]
+        role_groups = []
+        if added_roles:
+            role_groups.append(("Hinzugefügt", [role.mention for role in added_roles]))
+        if removed_roles:
+            role_groups.append(("Entfernt", [role.mention for role in removed_roles]))
+        if role_groups:
             actor = await self._audit_actor(
                 after.guild,
                 discord.AuditLogAction.member_role_update,
                 after.id,
             )
-            if actor is not None:
-                embed.add_field(name="Ausgeführt von", value=_user_lines(actor), inline=True)
-            embed.add_field(name="Zeit", value=_timestamp(), inline=True)
-            await self.send_log(after.guild, "member", embed)
+            for description in _log_descriptions(role_groups):
+                embed = _embed("member", "Rollen geändert", description)
+                embed.add_field(name="Mitglied", value=_user_lines(after), inline=False)
+                if actor is not None:
+                    embed.add_field(name="Ausgeführt von", value=_user_lines(actor), inline=True)
+                embed.add_field(name="Zeit", value=_timestamp(), inline=True)
+                await self.send_log(after.guild, "member", embed)
 
         if before.nick != after.nick:
             embed = _embed("member", "Server-Nickname geändert")
@@ -773,26 +795,25 @@ class LoggingCog(commands.Cog):
 
         before_overwrites = getattr(before, "overwrites", {})
         after_overwrites = getattr(after, "overwrites", {})
-        changes = []
-        for target in set(before_overwrites) | set(after_overwrites):
+        groups = []
+        for target in sorted(set(before_overwrites) | set(after_overwrites), key=lambda item: item.id):
             old = before_overwrites.get(target, discord.PermissionOverwrite())
             new = after_overwrites.get(target, discord.PermissionOverwrite())
-            for label, old_state, new_state in self._overwrite_changes(old, new):
-                changes.append((target, label, old_state, new_state))
-        for target, label, old_state, new_state in changes:
-            embed = _embed("server", "Channel-Rechte geändert")
-            embed.add_field(name="Channel", value=after.mention, inline=True)
-            embed.add_field(name="Betroffen", value=target.mention, inline=True)
-            embed.add_field(
-                name="Geänderte Permission",
-                value=f"{label}: {old_state} → {new_state}",
-                inline=False,
-            )
+            changes = self._overwrite_changes(old, new)
+            if changes:
+                groups.append((
+                    target.mention,
+                    [f"{label}: {old_state} → {new_state}" for label, old_state, new_state in changes],
+                ))
+        if groups:
             actor = await self._audit_actor(after.guild, discord.AuditLogAction.channel_update, after.id)
-            if actor is not None:
-                embed.add_field(name="Geändert von", value=_user_lines(actor), inline=True)
-            embed.add_field(name="Zeit", value=_timestamp(), inline=False)
-            await self.send_log(after.guild, "server", embed)
+            for description in _log_descriptions(groups):
+                embed = _embed("server", "Channel-Rechte geändert", description)
+                embed.add_field(name="Channel", value=after.mention, inline=True)
+                if actor is not None:
+                    embed.add_field(name="Geändert von", value=_user_lines(actor), inline=True)
+                embed.add_field(name="Zeit", value=_timestamp(), inline=False)
+                await self.send_log(after.guild, "server", embed)
 
     @commands.Cog.listener()
     async def on_voice_state_update(
@@ -887,7 +908,7 @@ class LoggingCog(commands.Cog):
         after: discord.PermissionOverwrite,
     ) -> list[tuple[str, str, str]]:
         changes = []
-        for permission_name in discord.Permissions.VALID_FLAGS:
+        for permission_name, _ in discord.Permissions():
             old_state = LoggingCog._permission_state(before, permission_name)
             new_state = LoggingCog._permission_state(after, permission_name)
             if old_state != new_state:
@@ -900,7 +921,7 @@ class LoggingCog(commands.Cog):
         after: discord.Permissions,
     ) -> list[tuple[str, str, str]]:
         changes = []
-        for permission_name in discord.Permissions.VALID_FLAGS:
+        for permission_name, _ in discord.Permissions():
             old_value = getattr(before, permission_name)
             new_value = getattr(after, permission_name)
             if old_value != new_value:
@@ -945,25 +966,24 @@ class LoggingCog(commands.Cog):
         return embed
 
     def _member_test(self, interaction: discord.Interaction) -> discord.Embed:
-        embed = _embed("member", "Rolle hinzugefügt")
         role = self._test_role(interaction.guild)
+        role_mention = role.mention if role else f"<@&{TEST_ROLE_ID}>"
+        embed = _embed("member", "Rollen geändert", f"**Hinzugefügt**\n{role_mention}")
         embed.add_field(name="Mitglied", value=_user_lines(interaction.user), inline=False)
-        embed.add_field(name="Rolle", value=role.mention if role else f"<@&{TEST_ROLE_ID}>", inline=True)
         embed.add_field(name="Ausgeführt von", value=_user_lines(interaction.user), inline=True)
-        embed.add_field(name="Zeit", value=_timestamp(), inline=False)
+        embed.add_field(name="Zeit", value=_timestamp(), inline=True)
         return embed
 
     def _server_test(self, interaction: discord.Interaction) -> discord.Embed:
-        embed = _embed("server", "Channel-Rechte geändert")
-        embed.add_field(name="Channel", value=_channel_mention(interaction.channel), inline=True)
-        embed.add_field(name="Ziel", value=f"<@&{TEST_ROLE_ID}>", inline=True)
-        embed.add_field(name="Geänderte Permissions", value=_changed_permissions([
+        changes = _changed_permissions([
             ("Nachrichten senden", "✅", "❌"),
             ("Dateien anhängen", "➖", "✅"),
             ("Reaktionen hinzufügen", "❌", "➖"),
-        ]), inline=False)
-        embed.add_field(name="Ausgeführt von", value=_user_lines(interaction.user), inline=True)
-        embed.add_field(name="Zeit", value=_timestamp(), inline=True)
+        ])
+        embed = _embed("server", "Channel-Rechte geändert", f"**<@&{TEST_ROLE_ID}>**\n{changes}")
+        embed.add_field(name="Channel", value=_channel_mention(interaction.channel), inline=True)
+        embed.add_field(name="Geändert von", value=_user_lines(interaction.user), inline=True)
+        embed.add_field(name="Zeit", value=_timestamp(), inline=False)
         return embed
 
     def _voice_test(self, interaction: discord.Interaction) -> discord.Embed:
