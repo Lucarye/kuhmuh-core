@@ -66,6 +66,13 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 ## 02.12.2026, 18:02:23 +01:00
 
-- AKTIV: `/payout-import` ergänzt einmalig historische Reaktionen und Voice-Beitritte aus den konfigurierten Logchannels ab 22.11.2026, 23:59 Uhr bis zum Beginn der laufenden Erfassung. Aktuelle Mitglieder außer Bots werden unabhängig von Rollen berücksichtigt; Nachrichten werden nicht nacherfasst.
+- ENTFERNT am 02.12.2026, 18:42:52 +01:00: `/payout-import` ergänzt einmalig historische Reaktionen und Voice-Beitritte aus den konfigurierten Logchannels ab 22.11.2026, 23:59 Uhr bis zum Beginn der laufenden Erfassung. Aktuelle Mitglieder außer Bots werden unabhängig von Rollen berücksichtigt; Nachrichten werden nicht nacherfasst.
 - Ein gespeicherter Importmarker verhindert Doppelzählungen; parallele Live-Zähler bleiben erhalten. Bei fehlenden Rechten, ungültigen relevanten Logeinträgen oder Timeout wird nichts importiert. Die Payout-Übersicht kennzeichnet den Teilimport und mögliche Lücken.
 - Validierung: 19 gezielte Verhaltenstests einschließlich Zeitgrenzen, Wiederholungsschutz, Fehlerfall, Rollenwahl und parallel eintreffender Ereignisse; Pylance-Syntaxprüfungen, Importprüfung und `git diff --check` erfolgreich. Laufender Bot und tatsächliche Loghistorie nicht geprüft. Nach Deployment und Laden aller Cogs ist für den neuen Command ein manueller Guild-Sync nötig.
+
+## 02.12.2026, 18:42:52 +01:00
+
+- AKTIV: Nur die Zahlen der Nachrichten-, Reaktions- und Voice-Zähler werden fett angezeigt.
+- ENTFERNT: Der einmalige Slash-Command `/payout-import` und seine Importlogik. Bereits importierte Zähler und ihre Herkunftskennzeichnung bleiben erhalten; die laufende Erfassung bleibt unverändert.
+- Der entfernte Command und seine Discord-Integrationsberechtigungen werden beim nächsten manuellen Guild-Sync gelöscht. Sync erst ausführen, wenn alle Cogs geladen sind.
+- Validierung: 14 gezielte Verhaltenstests einschließlich bestehender Importdaten, Pylance-Syntaxprüfungen und `git diff --check` erfolgreich. Discord-Darstellung und Laufzeit auf dem Bot nicht geprüft.

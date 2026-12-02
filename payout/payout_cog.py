@@ -47,9 +47,9 @@ def authorized(interaction: discord.Interaction) -> bool:
 
 def _counter_line(counters: dict) -> str:
     return (
-        f"Nachrichten {counters.get('messages', 0)} · "
-        f"Reaktionen {counters.get('reactions', 0)} · "
-        f"Voice-Beitritte {counters.get('voice', 0)}"
+        f"Nachrichten **{counters.get('messages', 0)}** · "
+        f"Reaktionen **{counters.get('reactions', 0)}** · "
+        f"Voice-Beitritte **{counters.get('voice', 0)}**"
     )
 
 
@@ -141,50 +141,6 @@ class PayoutCog(commands.Cog):
             )
             return
         await self.show_page(interaction, 0)
-
-    @app_commands.guilds(discord.Object(id=GUILD_ID))
-    @app_commands.command(
-        name="payout-import",
-        description="Importiert einmalig historische Reaktionen und Voice-Beitritte.",
-    )
-    async def payout_import_command(self, interaction: discord.Interaction) -> None:
-        if not authorized(interaction):
-            await interaction.response.send_message(
-                "❌ Dafür fehlen dir die erforderlichen Berechtigungen.", ephemeral=True
-            )
-            return
-        guild = interaction.guild
-        logging_cog = self.bot.get_cog("LoggingCog")
-        if guild is None or logging_cog is None:
-            await interaction.response.send_message(
-                "❌ Der Server oder das Logging-Cog ist nicht verfügbar.", ephemeral=True
-            )
-            return
-        backfill_activity = getattr(logging_cog, "backfill_payout_activity", None)
-        if not callable(backfill_activity):
-            await interaction.response.send_message(
-                "❌ Bitte zuerst das aktualisierte Logging-Cog laden.", ephemeral=True
-            )
-            return
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        try:
-            totals = await backfill_activity(guild)
-        except TimeoutError:
-            await interaction.edit_original_response(
-                content="❌ Der Import dauerte zu lange und wurde ohne Änderungen abgebrochen."
-            )
-            return
-        except (discord.HTTPException, ValueError, RuntimeError) as exc:
-            await interaction.edit_original_response(content=f"❌ Import abgebrochen: {exc}")
-            return
-        await interaction.edit_original_response(
-            content=(
-                f"✅ Importiert: {totals['reactions']} Reaktionen und "
-                f"{totals['voice']} Voice-Beitritte. Nachrichten wurden nicht nacherfasst. "
-                "Fehlende Logs können zu Lücken führen. "
-                "Die Übersicht mit `/payout` oder durch Blättern aktualisieren."
-            )
-        )
 
     async def show_page(
         self, interaction: discord.Interaction, page: int, *, view: PayoutView | None = None

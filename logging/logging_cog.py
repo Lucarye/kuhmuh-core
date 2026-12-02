@@ -8,7 +8,6 @@ import discord
 from redbot.core import Config, app_commands, commands
 
 from .activity import (
-    ANCHOR,
     PERIOD,
     TRACKED_ROLE_IDS,
     increment_activity,
@@ -63,10 +62,6 @@ DEFAULT_GUILD = {
 LOGGED_USER_PATTERN = re.compile(r"^<@!?(\d+)>\n.* · \1$", re.DOTALL)
 PERMISSION_BATCH_SECONDS = 5
 PAYOUT_BACKFILL_KEY = "2026-11-22"
-PAYOUT_LOG_TYPES = {
-    "Reaktion hinzugefügt": ("reactions", "Nutzer"),
-    "Voice-Channel beigetreten": ("voice", "Mitglied"),
-}
 
 
 def _category_label(value: str) -> str:
@@ -204,7 +199,6 @@ class LoggingCog(commands.Cog):
         self.config.register_guild(**DEFAULT_GUILD)
         self._handled_delete_ids: set[int] = set()
         self._pending_channel_permissions: dict[int, list[list[tuple[str, list[str]]]]] = {}
-        self._payout_backfill_lock = asyncio.Lock()
 
     async def cog_load(self) -> None:
         async with self.config.guild_from_id(GUILD_ID).activity() as activity:
@@ -242,102 +236,6 @@ class LoggingCog(commands.Cog):
                 "previous": periods.get(period_key(start - PERIOD), {}).copy(),
                 "backfill": activity.get("backfills", {}).get(PAYOUT_BACKFILL_KEY),
             }
-
-    async def backfill_payout_activity(self, guild: discord.Guild) -> dict[str, int]:
-        if guild.id != GUILD_ID:
-            raise ValueError("Der Import ist nur auf dem Kuhmuh-Server verfügbar.")
-        if self._payout_backfill_lock.locked():
-            raise RuntimeError("Ein Payout-Import läuft bereits.")
-        async with self._payout_backfill_lock:
-            return await self._backfill_payout_activity(guild)
-
-    async def _backfill_payout_activity(self, guild: discord.Guild) -> dict[str, int]:
-        target_start = ANCHOR - PERIOD
-        async with self.config.guild(guild).activity() as activity:
-            if PAYOUT_BACKFILL_KEY in activity.get("backfills", {}):
-                raise ValueError("Dieser Zeitraum wurde bereits importiert.")
-            started_at = activity["started_at"]
-        if not started_at:
-            raise ValueError("Der Beginn der laufenden Erfassung ist nicht gespeichert.")
-        cutoff = min(dt.datetime.fromisoformat(started_at), ANCHOR, discord.utils.utcnow())
-        if cutoff <= target_start:
-            raise ValueError("Vor Beginn der laufenden Erfassung liegt kein Zeitraum zum Import vor.")
-        now_start = period_start(discord.utils.utcnow())
-        if target_start not in (now_start, now_start - PERIOD):
-            raise ValueError("Der gewünschte Zeitraum liegt nicht mehr in den angezeigten Zyklen.")
-        if not guild.chunked:
-            if not self.bot.intents.members:
-                raise ValueError("Der Members-Intent ist für den Import erforderlich.")
-            await guild.chunk(cache=True)
-        bot_user = self.bot.user
-        bot_member = guild.me
-        if bot_user is None or bot_member is None:
-            raise RuntimeError("Der Bot oder sein Servermitglied ist nicht verfügbar.")
-        member_ids = {member.id for member in guild.members if not member.bot}
-        channel_ids = await self.config.guild(guild).channels()
-        sources: dict[int, set[str]] = {}
-        for category, kind in (("message", "reactions"), ("voice", "voice")):
-            channel_id = channel_ids.get(category, 0)
-            channel = guild.get_channel(channel_id)
-            if not isinstance(channel, discord.TextChannel):
-                raise ValueError(f"Der konfigurierte {category}-Logchannel ist nicht verfügbar.")
-            permissions = channel.permissions_for(bot_member)
-            if not permissions.view_channel or not permissions.read_message_history:
-                raise ValueError(f"Der Bot kann den Verlauf von {channel.mention} nicht lesen.")
-            sources.setdefault(channel_id, set()).add(kind)
-
-        counts: dict[str, dict[str, int]] = {}
-        totals = {"reactions": 0, "voice": 0}
-        async with asyncio.timeout(600):
-            for channel_id, kinds in sources.items():
-                channel = guild.get_channel(channel_id)
-                if not isinstance(channel, discord.TextChannel):
-                    raise ValueError(f"Logchannel {channel_id} ist nicht mehr verfügbar.")
-                async for message in channel.history(
-                    limit=None, after=target_start - dt.timedelta(seconds=1), before=cutoff
-                ):
-                    if message.author.id != bot_user.id:
-                        continue
-                    for embed in message.embeds:
-                        if embed.title is None:
-                            continue
-                        entry = PAYOUT_LOG_TYPES.get(embed.title)
-                        if entry is None or entry[0] not in kinds:
-                            continue
-                        kind, field_name = entry
-                        fields = [field.value for field in embed.fields if field.name == field_name]
-                        user_id = _logged_user_id(fields[0]) if len(fields) == 1 else None
-                        if user_id is None or embed.timestamp is None:
-                            raise ValueError(
-                                f"Ein {kind}-Log in {channel.mention} konnte nicht ausgewertet "
-                                f"werden (Nachricht {message.id}); nichts wurde importiert."
-                            )
-                        if not target_start <= embed.timestamp < cutoff or user_id not in member_ids:
-                            continue
-                        member_counts = counts.setdefault(str(user_id), {})
-                        member_counts[kind] = member_counts.get(kind, 0) + 1
-                        totals[kind] += 1
-        if not any(totals.values()):
-            raise ValueError("Keine passenden Logeinträge gefunden; es wurde nichts importiert.")
-
-        async with self.config.guild(guild).activity() as activity:
-            if PAYOUT_BACKFILL_KEY in activity.get("backfills", {}):
-                raise ValueError("Dieser Zeitraum wurde bereits importiert.")
-            now_start = period_start(discord.utils.utcnow())
-            if target_start not in (now_start, now_start - PERIOD):
-                raise ValueError("Der Zeitraum ist während des Imports abgelaufen.")
-            period = activity["periods"].setdefault(period_key(target_start), {})
-            for member_id, historic_counts in counts.items():
-                member_counts = period.setdefault(member_id, {})
-                for kind, count in historic_counts.items():
-                    member_counts[kind] = member_counts.get(kind, 0) + count
-            activity.setdefault("backfills", {})[PAYOUT_BACKFILL_KEY] = {
-                "start": target_start.isoformat(),
-                "until": cutoff.isoformat(),
-                "reactions": totals["reactions"],
-                "voice": totals["voice"],
-            }
-        return totals
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
