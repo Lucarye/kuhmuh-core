@@ -4,7 +4,7 @@
 - Die Übersicht und ihre Seitenbuttons bleiben auch nach einem Bot-Neustart nutzbar. Die Anzeige ist eine Momentaufnahme und wird beim Blättern aktualisiert.
 - Serverweit wird eine Übersicht verwaltet: Ein erneuter `/payout`-Aufruf ohne Optionen ersetzt die bisherige Nachricht, auch in einem anderen Channel. Bereits vor dieser Funktion gepostete Übersichten müssen einmalig manuell gelöscht werden.
 - `/payout mitglied:<Mitglied> stufe:<1–10>` speichert eine Stufe dauerhaft. Ohne gespeicherten Wert gilt Stufe 1; Änderungen bleiben auch beim Zykluswechsel erhalten.
-- Den Befehl und die Seitensteuerung dürfen ausschließlich der Owner und Mitglieder mit der Admin-Rolle bedienen. Die Übersicht ist für alle sichtbar, die den Kanal lesen können. Eine Admin-Hub-Anbindung ist vorerst zurückgestellt.
+- Den Zugriff auf `/payout` – einschließlich des Änderns von Stufen – steuern die Discord-Server-Integrationen. In der öffentlichen Übersicht können alle mit Zugriff auf den Channel blättern; Discord-Command-Berechtigungen gelten nicht für Buttons. Eine Admin-Hub-Anbindung ist vorerst zurückgestellt.
 - Angezeigt werden Mitglieder mit mindestens einer der im Cog hinterlegten Rollen. Mitglieder, die ausschließlich die Rolle Herdengenosse haben, werden nicht angezeigt, aber ihre Aktivitäten werden mitgezählt.
 
 ## Aktivität

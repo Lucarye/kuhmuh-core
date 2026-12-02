@@ -10,8 +10,6 @@ from discord import app_commands
 from redbot.core import Config, commands
 
 GUILD_ID = 1198649628787212458
-OWNER_ID = 359447597427064833
-ADMIN_ROLE_ID = 1198650646786736240
 DISPLAY_ROLE_IDS = frozenset(
     {
         1507736702850961438,
@@ -35,15 +33,6 @@ def sort_key(member: discord.Member) -> tuple[str, str, int]:
     name = member.display_name.casefold()
     normalized = unicodedata.normalize("NFKD", name)
     return ("".join(char for char in normalized if not unicodedata.combining(char)), name, member.id)
-
-
-def authorized(interaction: discord.Interaction) -> bool:
-    member = interaction.user
-    return (
-        interaction.guild_id == GUILD_ID
-        and isinstance(member, discord.Member)
-        and (member.id == OWNER_ID or any(role.id == ADMIN_ROLE_ID for role in member.roles))
-    )
 
 
 def _counter_line(counters: dict) -> str:
@@ -91,10 +80,10 @@ class PayoutView(discord.ui.View):
             await self.cog.show_page(interaction, self.page + step, view=self)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if authorized(interaction):
+        if interaction.guild_id == GUILD_ID:
             return True
         await interaction.response.send_message(
-            "❌ Dafür fehlen dir die erforderlichen Berechtigungen.", ephemeral=True
+            "❌ Diese Übersicht ist nur auf dem Kuhmuh-Server verfügbar.", ephemeral=True
         )
         return False
 
@@ -214,7 +203,8 @@ class PayoutCog(commands.Cog):
                 self._view.stop()
                 self._view = None
             await interaction.followup.send(
-                f"❌ Die Übersicht konnte nicht dauerhaft gespeichert werden: {exc}. {detail}",
+                f"❌ Die Übersicht konnte nicht dauerhaft gespeichert werden: {exc}. {detail} "
+                "Die vorherige Nachricht wurde möglicherweise bereits entfernt.",
                 ephemeral=True,
             )
             return
@@ -238,9 +228,9 @@ class PayoutCog(commands.Cog):
         mitglied: discord.Member | None = None,
         stufe: app_commands.Range[int, 1, 10] | None = None,
     ) -> None:
-        if not authorized(interaction):
+        if interaction.guild_id != GUILD_ID or interaction.guild is None:
             await interaction.response.send_message(
-                "❌ Dafür fehlen dir die erforderlichen Berechtigungen.", ephemeral=True
+                "❌ Dieser Befehl ist nur auf dem Kuhmuh-Server verfügbar.", ephemeral=True
             )
             return
         if (mitglied is None) != (stufe is None):
@@ -249,9 +239,6 @@ class PayoutCog(commands.Cog):
             )
             return
         guild = interaction.guild
-        if guild is None:
-            await interaction.response.send_message("❌ Server nicht verfügbar.", ephemeral=True)
-            return
         if mitglied is not None and stufe is not None:
             if not eligible(mitglied):
                 await interaction.response.send_message(

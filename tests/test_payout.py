@@ -113,16 +113,12 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         member.mention = f"<@{member_id}>"
         return member
 
-    def test_roles_and_access(self):
+    def test_display_roles(self):
         herd = self.member(1, 1507736781154549891)
         ordinary = self.member(2, 1507736702850961438)
-        admin = self.member(3, payout.ADMIN_ROLE_ID)
-        officer = self.member(4, 1198652039312453723)
         self.assertFalse(payout.eligible(herd))
         self.assertTrue(payout.eligible(ordinary))
         self.assertFalse(payout.eligible(self.member(5, 1507736702850961438, bot=True)))
-        self.assertTrue(payout.authorized(SimpleNamespace(guild_id=payout.GUILD_ID, user=admin)))
-        self.assertFalse(payout.authorized(SimpleNamespace(guild_id=payout.GUILD_ID, user=officer)))
         self.assertIn(1507736781154549891, activity.TRACKED_ROLE_IDS)
         names = [
             self.member(10, 1507736702850961438, "Zebra"),
@@ -187,13 +183,13 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
 
         cog = object.__new__(payout.PayoutCog)
         cog.config = SimpleNamespace(guild=lambda _: SimpleNamespace(levels=Levels))
-        admin = self.member(3, payout.ADMIN_ROLE_ID)
+        caller = self.member(3, 123)
         target = self.member(7, 1507736702850961438)
         herd = self.member(8, 1507736781154549891)
         interaction = SimpleNamespace(
             guild_id=payout.GUILD_ID,
             guild=object(),
-            user=admin,
+            user=caller,
             response=SimpleNamespace(send_message=AsyncMock()),
         )
         command = payout.PayoutCog.payout_command.callback
@@ -204,6 +200,22 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stored, {"7": 10})
         self.assertIn("gemeinsam", interaction.response.send_message.await_args_list[-2].args[0])
         self.assertIn("keine", interaction.response.send_message.await_args.args[0])
+        interaction.guild_id = 999
+        await command(cog, interaction, target, 4)
+        self.assertEqual(stored, {"7": 10})
+        self.assertIn("nur auf", interaction.response.send_message.await_args.args[0])
+
+    async def test_buttons_allow_any_channel_user_on_the_server(self):
+        view = payout.PayoutView(object.__new__(payout.PayoutCog), 0, 20)
+        interaction = SimpleNamespace(
+            guild_id=payout.GUILD_ID,
+            user=self.member(3, 123),
+            response=SimpleNamespace(send_message=AsyncMock()),
+        )
+        self.assertTrue(await view.interaction_check(interaction))
+        interaction.guild_id = 999
+        self.assertFalse(await view.interaction_check(interaction))
+        interaction.response.send_message.assert_awaited_once()
 
     async def test_overview_without_logging_and_second_page(self):
         members = [self.member(i, 1507736702850961438, f"Name {i:02}") for i in range(12)]
@@ -303,7 +315,7 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
             data={"component_type": 2, "custom_id": "kuhmuh:payout:next"},
             message=SimpleNamespace(id=20, embeds=[embed], interaction_metadata=None),
             guild_id=payout.GUILD_ID,
-            user=self.member(3, payout.ADMIN_ROLE_ID),
+            user=self.member(3, 123),
             response=SimpleNamespace(defer=AsyncMock()),
             followup=SimpleNamespace(send=AsyncMock()),
         )
@@ -337,6 +349,52 @@ class PayoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(panel, {"channel_id": 11, "message_id": 21})
         self.assertIs(cog._view, new_view)
         self.assertTrue(old_view.is_finished())
+
+    async def test_concurrent_posts_leave_only_the_newest_overview(self):
+        cog = object.__new__(payout.PayoutCog)
+        cog.config, panel = self.config()
+        cog._panel_lock = asyncio.Lock()
+        cog._view = None
+        cog.bot = SimpleNamespace(user=SimpleNamespace(id=1), get_cog=lambda _: None)
+        old_channel = MagicMock(spec=discord.TextChannel)
+        guild = SimpleNamespace(
+            chunked=True,
+            members=[],
+            get_channel_or_thread=lambda _: old_channel,
+        )
+        old_channel.guild = guild
+        first_message = SimpleNamespace(id=20, author=SimpleNamespace(id=1), delete=AsyncMock())
+        old_channel.fetch_message = AsyncMock(return_value=first_message)
+        first_started = asyncio.Event()
+        finish_first = asyncio.Event()
+
+        async def first_edit(**_kwargs):
+            first_started.set()
+            await finish_first.wait()
+            return first_message
+
+        first = SimpleNamespace(
+            guild=guild,
+            channel_id=10,
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(side_effect=first_edit),
+        )
+        second = SimpleNamespace(
+            guild=guild,
+            channel_id=11,
+            response=SimpleNamespace(defer=AsyncMock()),
+            edit_original_response=AsyncMock(return_value=SimpleNamespace(id=21)),
+        )
+        first_post = asyncio.create_task(cog.show_page(first, 0))
+        await first_started.wait()
+        second_post = asyncio.create_task(cog.show_page(second, 0))
+        await asyncio.sleep(0)
+        second.response.defer.assert_awaited_once()
+        finish_first.set()
+        await asyncio.gather(first_post, second_post)
+        first_message.delete.assert_awaited_once()
+        self.assertEqual(panel, {"channel_id": 11, "message_id": 21})
+        self.assertIs(cog._view, second.edit_original_response.await_args.kwargs["view"])
 
     async def test_failed_old_message_delete_rolls_back_new_overview(self):
         cog = object.__new__(payout.PayoutCog)
