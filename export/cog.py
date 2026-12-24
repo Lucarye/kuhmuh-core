@@ -25,6 +25,25 @@ log = logging.getLogger("red.kuhmuh.export")
 class Export(commands.Cog):
     """Cog für Export der Memberliste und Rollenrechte."""
 
+    ADMIN_HUB_ENABLED = True
+
+    def get_admin_panel(self):
+        from adminhub.registry import AdminAction, AdminCommandInfo, AdminPanel
+
+        return AdminPanel(
+            key="export",
+            label="Export",
+            description="Mitglieder und Rollenrechte als Excel-Datei herunterladen.",
+            build_embed=lambda _: discord.Embed(
+                title="Server-Export",
+                description="Die XLSX-Datei enthält die Tabellen Mitglieder und Rollenrechte. Nur du erhältst die Datei.",
+                color=discord.Color.blurple(),
+            ),
+            commands=(AdminCommandInfo("/export", "Erstellt den aktuellen Server-Export."),),
+            actions=(AdminAction("xlsx", "XLSX herunterladen", "Export erstellen", self._export),),
+            required_check=lambda interaction: self._has_export_permission(interaction.user),
+        )
+
     def __init__(self, bot: Red) -> None:
         self.bot = bot
 
@@ -52,10 +71,9 @@ class Export(commands.Cog):
         interaction: discord.Interaction,
         format: str = "xlsx",
     ) -> None:
-        """
-        Exportiert die Memberliste sowie eine separate Tabelle aller Rollen
-        inklusive ihrer Rechte.
-        """
+        await self._export(interaction, format)
+
+    async def _export(self, interaction: discord.Interaction, format: str = "xlsx") -> None:
         if not interaction.guild or interaction.guild.id != GUILD_ID:
             await interaction.response.send_message(
                 "❌ Dieser Command ist nur in der Kuhmuh-Guild verfügbar.",
@@ -85,7 +103,7 @@ class Export(commands.Cog):
             )
             return
 
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
 
         try:
             guild = interaction.guild

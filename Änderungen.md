@@ -129,3 +129,9 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – `README.md` um Befehle, Rechte, Abhängigkeiten und Umstellung ergänzt. `Analyse.md` dokumentiert getrennte Config-Daten, die zusätzliche Gruppensuche im bestehenden V2-Cog, Kompatibilität, die für alle sechs Cogs zurückgestellte Admin-Hub-Aufnahme und offene Laufzeitprüfungen.
 - Paketmetadaten mit Red, alle neuen lokalen Dokumentationslinks, Befehlsdefinitionen gegen V1, `uv lock --check` und `git diff --check` geprüft. 61 Tests erfolgreich. Alle 47 migrierten Python- und Testdateien bestehen Ruff, die Formatprüfung und Pyrefly ohne Fehler. Die 82 Ruff- und 48 Pyrefly-Befunde im übrigen Repo sind auf `586a980` reproduzierbar.
+
+## 24.12.2026, 18:01:28 +01:00
+
+- AKTIV – Auf `feature/admin-hub-integration` ist die im Eintrag vom 24.12.2026 um 17:31:47 +01:00 dokumentierte Zurückstellung für `export`, `nachrichteninfo`, `willkommen` und `gruppenübersicht` aufgehoben. `gruppensuche` und `gruppensuche_test` bleiben zurückgestellt.
+- `/admin` bietet private Modulseiten mit XLSX-Export, Nachrichtenanalyse für Bot-Owner, bestätigter Initialisierung der Begrüßungshistorie und getrennter Dashboard-Steuerung für LIVE und TEST. Der Hub aktualisiert das gespeicherte Menü bei Änderungen des Ladezustands und prüft die Berechtigungen bei der Aktion erneut.
+- Geprüft mit 74 lokalen Tests einschließlich 14 Hub-Tests, Ruff, Formatprüfung, Pyrefly und isolierten Importen. Alle sieben Befehlsdefinitionen gegenüber `ee18977` unverändert. Kein Live-Test, Deployment oder Slash-Sync.

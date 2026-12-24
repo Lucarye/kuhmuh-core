@@ -1,6 +1,6 @@
 # KuhMuh Core
 
-Red-DiscordBot-Cogs für den KuhMuh-Server (`1198649628787212458`). Dieses Repository enthält die V2-Cogs und die sechs aus `kuhmuh-cogs` übernommenen Pakete. Für diese sechs bleibt die Aufnahme in den Admin-Hub zurückgestellt.
+Red-DiscordBot-Cogs für den KuhMuh-Server (`1198649628787212458`). Dieses Repository enthält die V2-Cogs und die sechs aus `kuhmuh-cogs` übernommenen Pakete.
 
 ## Migrierte Cogs
 
@@ -16,6 +16,23 @@ Red-DiscordBot-Cogs für den KuhMuh-Server (`1198649628787212458`). Dieses Repos
 | [gruppenübersicht](gruppenübersicht/) | `/dashboard` mit `bereich` und `aktion` | Admins posten und verschieben das Dashboard. Admins und Offiziere aktualisieren es. |
 
 Der bestehende V2-Cog [groupfinder](groupfinder/) bietet separat `/gruppensuche_v2` an. Das migrierte Dashboard verwendet für LIVE ausschließlich `Gruppensuche` und für TEST ausschließlich `GruppensucheTest`.
+
+## Admin-Hub
+
+Mit `/admin` posten der hinterlegte Owner, Admins oder Offiziere das [Hauptmenü](adminhub/) im aktuellen Textkanal. Beim erneuten Posten ersetzt es das bisherige Panel. Der Hub aktualisiert die gespeicherte Nachricht beim Start und beim Laden oder Entladen freigegebener Cogs. Das Menü ist im Kanal sichtbar. Modulseiten, Eingaben und Antworten erscheinen nur für die Person, die den Button angeklickt hat.
+
+Für jede Aktion gelten zusätzlich die Rechte des jeweiligen Moduls.
+
+| Modul | Aktionen im Hub |
+| --- | --- |
+| Export | XLSX-Datei mit Mitgliedern und Rollenrechten herunterladen. |
+| Nachrichteninfo | Als Bot-Owner eine Nachricht über Link oder ID-Paar untersuchen. Für eine zusätzliche Datei `--json` anhängen. |
+| Willkommen | Mit Reds Berechtigung für `[p]willkommen_initialisieren` die Mitgliederhistorie initialisieren. Der Hub fordert vor der Änderung eine Bestätigung an, die nach 60 Sekunden abläuft. |
+| Gruppenübersicht | LIVE oder TEST aktualisieren. Admins können das Dashboard über eine Kanalauswahl posten oder verschieben. |
+
+`kuhmuhupdate_v2` behält seine bestehende Modulseite. Die Aufnahme von `gruppensuche` und `gruppensuche_test` bleibt zurückgestellt. Die ursprünglichen Befehle aller sechs Cogs funktionieren weiterhin ohne den Hub.
+
+Bei der Umstellung zuerst den aktualisierten Hub und dann die vier freigegebenen Cogs installieren oder neu laden. Bereits geladene Module erkennt der Hub ebenfalls. Für die neuen Buttons ist kein Slash-Sync erforderlich.
 
 ## Lokale Prüfung
 
