@@ -47,3 +47,15 @@ Der Vergleich bezieht sich auf den V1-Quellstand `c623005` und den V2-Ausgangsst
 Die lokale Umgebung verwendet Python 3.11.9 und das in V2 fixierte Red 3.5.24. Die in `AGENTS.md` genannte Version 3.5.22 wurde nicht separat getestet. Alle 61 lokalen Tests bestanden. Gegenüber dem unveränderten V2-Ausgangsstand kamen bei Ruff und Pyrefly keine neuen Fehler hinzu. Repo-weit bestehen weiterhin 82 Ruff-Befunde und 48 Pyrefly-Fehler.
 
 Installierte Pakete und ihre Repo-Zuordnung, Red-Ladezustand, tatsächlich registrierte Discord-Befehle und Laufzeitverhalten auf dem Server sind ungeprüft. Insbesondere fehlen ein Test mit produktiven Daten, eine Kontrolle der Rollen- und Kanalrechte sowie der Abruf der Willkommensmedien. Es gab weder ein Deployment noch einen Slash-Sync.
+
+## 5. Admin-Hub auf Basis von `ee18977` am 24.12.2026
+
+Die Zurückstellung aus Abschnitt 4 gilt weiterhin für `gruppensuche` und `gruppensuche_test`. Für `export`, `nachrichteninfo`, `willkommen` und `gruppenübersicht` wurde die Aufnahme ausdrücklich freigegeben. Neben den vier neuen Seiten bleibt die bestehende Seite von `kuhmuhupdate_v2` verfügbar, wenn der Cog geladen ist.
+
+Der Hub prüft beim Öffnen einer Seite und bei Aktionen den Server, die Hub-Rollen, den Red-Ladezustand und die jeweiligen Modulrechte. Der Zugriff auf Nachrichteninfo ist dem Bot-Owner vorbehalten. Für die Willkommenshistorie wertet Red die Regeln des Präfixbefehls mit der klickenden Person als Autor aus. Die Bestätigung im Hub gilt 60 Sekunden und kann einmal verwendet werden. Das Dashboard aktualisiert den gespeicherten Bereich oder wird nach ausdrücklicher Kanalauswahl durch einen Admin platziert.
+
+Beim Laden und Entladen gleicht der Hub die Modulliste seiner gespeicherten Nachricht ab. Detailseiten erscheinen privat. Eine entladene oder ersetzte Cog-Instanz kann über ihre alten Aktionsbuttons keine neue Aktion starten. Die vorhandenen Konfigurationsschlüssel bleiben erhalten.
+
+Die sieben Befehlsdefinitionen der sechs migrierten Cogs und von `adminhub` stimmen mit dem Migrationsstand überein. Alle vier freigegebenen Cogs ließen sich ohne Hub importieren. Lokal bestanden 74 Tests, davon 14 für den Hub. Die 28 geprüften Python-Dateien bestanden Ruff und Pyrefly ohne Fehler. Der Vergleich mit `ee18977` ergab repo-weit 77 statt 82 Ruff-Befunde und 42 statt 48 Pyrefly-Fehler. Es kamen keine neuen Fehler hinzu.
+
+Offen bleibt die Prüfung auf dem Server mit den dortigen Rollen, Discord-Integrationsrechten und der gespeicherten Panel-Nachricht. Die lokale Prüfung hat keine Discord-Nachrichten verändert.
