@@ -217,6 +217,22 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         await self.cog.start(user)
         return user.edit_original_response.await_args.kwargs["view"]
 
+    async def test_live_channel_checked_at_start_and_submit(self):
+        user = interaction(10)
+        user.channel.id = 30
+        await self.cog.start(user)
+        user.edit_original_response.assert_not_awaited()
+        self.assertIn(str(LIVE_CHANNEL_ID), str(user.response.send_message.await_args))
+        user.channel.id = LIVE_CHANNEL_ID
+        menu = await self.open_menu(user)
+        await self.choose(menu, user, "generic")
+        form = user.response.send_modal.await_args.args[0]
+        form.group_title._value = "Test"
+        user.channel.id = 30
+        await form.on_submit(user)
+        user.channel.send.assert_not_awaited()
+        self.assertFalse(menu.session.submitted)
+
     async def test_aborted_menu_and_foreign_session_cannot_publish(self):
         user = interaction(10)
         menu = await self.open_menu(user)
