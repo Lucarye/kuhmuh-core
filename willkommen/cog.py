@@ -37,6 +37,13 @@ async def media_urls(guild: discord.Guild) -> list[str]:
 class Willkommen(commands.Cog):
     """Begrüßt Mitglieder beim erstmaligen Rollenbeitritt."""
 
+    ADMIN_HUB_ENABLED = True
+
+    def get_admin_panel(self):
+        from .admin import build_panel
+
+        return build_panel(self)
+
     def __init__(self, bot: Red):
         self.bot = bot
         self.config = Config.get_conf(self, identifier=0x4B55484D554857, force_registration=True)
@@ -99,18 +106,20 @@ class Willkommen(commands.Cog):
             await ctx.send("Dieser Befehl kann nur auf dem KuhMuh-Server ausgeführt werden.")
             return
 
-        await ctx.guild.chunk(cache=True)
-        members = list(ctx.guild.members)
+        await ctx.send(await self.initialize_guild(ctx.guild))
+
+    async def initialize_guild(self, guild: discord.Guild) -> str:
+        await guild.chunk(cache=True)
+        members = list(guild.members)
         if not members:
-            await ctx.send(
+            return (
                 "Es konnten keine Mitglieder geladen werden. "
                 "Bitte den Server-Members-Intent im Discord Developer Portal und im Bot aktivieren."
             )
-            return
 
-        async with self._lock, self.config.guild(ctx.guild).welcome_users() as users:
+        async with self._lock, self.config.guild(guild).welcome_users() as users:
             counts = initialize(users, members, discord.utils.utcnow().isoformat())
-        await ctx.send(
+        return (
             "Initialisierung abgeschlossen: "
             f"{counts['member']} Member, {counts['elevated']} höhere Rollen und "
             f"{counts['friend']} Herdengenossen markiert."
