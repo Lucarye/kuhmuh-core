@@ -1,0 +1,18 @@
+{
+    "author": [
+        "Shadow_Blood"
+    ],
+    "install_msg": "Mit [p]nachrichteninfo einen Nachrichtenlink oder zwei IDs auswerten. Optional --json anhängen.",
+    "name": "nachrichteninfo",
+    "short": "Zeigt Embed- und Button-Infos einer Nachricht.",
+    "description": "Listet alle Custom-IDs, Emojis, Labels und Embed-Daten einer Nachricht auf.",
+    "tags": [
+        "utility",
+        "debug",
+        "discord",
+        "buttons"
+    ],
+    "requirements": [],
+    "type": "COG",
+    "end_user_data_statement": "Liest die gewählte Nachricht für die Ausgabe und speichert keine Daten dauerhaft."
+}

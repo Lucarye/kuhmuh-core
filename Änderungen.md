@@ -98,3 +98,8 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – `/export` behält Guild, Berechtigungen und Option `format`. Datenaufbereitung und XLSX-Erstellung sind getrennt. Rollen-IDs bleiben als Text erhalten, unbekannte Beitrittsmethoden werden als solche ausgewiesen. Doppelte Alias-Spalten entfallen.
 - Zwei Tests für Zugriff, Beitrittsdaten und XLSX/XML sowie Ruff und Pyrefly erfolgreich. Kein Live-Export.
+
+## 24.12.2026, 17:01:25 +01:00
+
+- AKTIV – Owner-Befehl `[p]nachrichteninfo` mit `--json` migriert. Nachrichtenlinks liefern Kanal- und Nachrichten-ID, Textausgaben lösen keine Erwähnungen aus. Die falsche Slash-Angabe aus den V1-Metadaten entfällt.
+- Drei Tests für Eingaben, Textaufteilung und JSON sowie Ruff und Pyrefly erfolgreich. Kein Discord-Abruf.
