@@ -124,3 +124,8 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – `/gs_test` verwendet die Module des daneben installierten Pakets `gruppensuche` im eigenen Namensraum. Der Live-Cog muss nicht geladen sein. `GruppensucheTest` behält getrennte Config und Buttons pro Nachricht. Rollen-Pings sind auch für ältere Posts auf die Testrolle begrenzt. Test-DMs berücksichtigen die eigene Opt-out-Rolle.
 - Drei Tests für isolierten Import, parallele Konfiguration, Opt-out und alte Rollen-IDs sowie Ruff und Pyrefly erfolgreich. Alle 61 Repo-Tests bestanden. Nutzer-Pings und DMs bleiben im Test möglich. Kein Live-Betrieb geprüft. Admin-Hub bewusst zurückgestellt.
+
+## 24.12.2026, 17:31:47 +01:00
+
+- AKTIV – `README.md` um Befehle, Rechte, Abhängigkeiten und Umstellung ergänzt. `Analyse.md` dokumentiert getrennte Config-Daten, die zusätzliche Gruppensuche im bestehenden V2-Cog, Kompatibilität, die für alle sechs Cogs zurückgestellte Admin-Hub-Aufnahme und offene Laufzeitprüfungen.
+- Paketmetadaten mit Red, alle neuen lokalen Dokumentationslinks, Befehlsdefinitionen gegen V1, `uv lock --check` und `git diff --check` geprüft. 61 Tests erfolgreich. Alle 47 migrierten Python- und Testdateien bestehen Ruff, die Formatprüfung und Pyrefly ohne Fehler. Die 82 Ruff- und 48 Pyrefly-Befunde im übrigen Repo sind auf `586a980` reproduzierbar.
