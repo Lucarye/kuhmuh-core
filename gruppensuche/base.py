@@ -7,19 +7,21 @@ import discord
 from redbot.core import Config, commands
 from redbot.core.bot import Red
 
-from .edits import Edits
-from .helpers import _has_mod_rights, _member_from_interaction, _reservist_ids, _reservist_map, log
-from .notifications import Notifications
-from .participation import Participation
-from .posts import Posts
-from .session import WizardSession
+from .core import log
+from .core.access import _has_mod_rights, _member_from_interaction
+from .core.participation import Participation
+from .core.roster import _reservist_ids, _reservist_map
+from .core.timing import _now_local
+from .games import GAMES, game_for
+from .games.menu import GameMenu
+from .games.template import CreationSession
+from .posts.notifications import Notifications
+from .posts.service import Posts
 from .settings import DEV_ALERT_ROLE_ID, GUILD_ID, LOG_CHANNEL_ID
-from .timing import _now_local
-from .wizard import Wizard
-from .wizard_start import StartView
 
 
 class SearchCog(commands.Cog):
+    creation_channel_id: int | None = None
     no_dm_role_id: int
     ping_role_override: int | None = None
 
@@ -32,10 +34,9 @@ class SearchCog(commands.Cog):
         self._views: dict[int, discord.ui.View] = {}
         self._dashboard_task: asyncio.Task | None = None
         self._refresh_pending = False
-        self.wizard = Wizard(self)
+        self.games = GAMES
         self.posts = Posts(self)
         self.participation = Participation(self)
-        self.edits = Edits(self)
         self.notifications = Notifications(self)
 
     async def cog_load(self):
@@ -76,22 +77,29 @@ class SearchCog(commands.Cog):
         self._views.clear()
         self.notifications._edit_notify_tasks.clear()
 
-    async def start(self, interaction: discord.Interaction):
+    def creation_error(self, interaction: discord.Interaction) -> str | None:
         if interaction.guild_id != GUILD_ID or not isinstance(interaction.user, discord.Member):
-            await interaction.response.send_message(
-                "❌ Nur auf dem KuhMuh-Server verfügbar.", ephemeral=True
-            )
-            return
+            return "❌ Nur auf dem KuhMuh-Server verfügbar."
+        channel = interaction.channel
+        if self.creation_channel_id is not None and (
+            channel is None or channel.id != self.creation_channel_id
+        ):
+            return f"❌ Bitte erstelle deine Gruppensuche in <#{self.creation_channel_id}>."
+        if not isinstance(channel, discord.TextChannel):
+            return "❌ Bitte verwende einen Textkanal."
         if not interaction.permissions.send_messages:
-            await interaction.response.send_message(
-                "❌ Du darfst in diesem Kanal keine Nachricht senden.", ephemeral=True
-            )
+            return "❌ Du darfst in diesem Kanal keine Nachricht senden."
+        return None
+
+    async def start(self, interaction: discord.Interaction):
+        if error := self.creation_error(interaction):
+            await self._ephemeral_notice(interaction, error)
             return
         await interaction.response.defer(ephemeral=True)
-        session = WizardSession(
+        session = CreationSession(
             user_id=interaction.user.id, guild_id=GUILD_ID, wizard_interaction=interaction
         )
-        view = StartView(self, session)
+        view = GameMenu(self, session)
         await interaction.edit_original_response(embed=view.embed(), view=view)
 
     def _log_console(self, level: str, module: str, event: str, **kwargs):
@@ -238,20 +246,24 @@ class SearchCog(commands.Cog):
         )
         if not isinstance(record, dict):
             return None
+        game = game_for(record)
+        if game is None:
+            return None
         record.setdefault("message_id", message_id)
         record.setdefault("guild_id", GUILD_ID)
         # Alte Wartelisten einmalig beim nächsten Speichern normalisieren.
-        for key in ("participants", "reservists"):
+        for key in ("participants", "reservists", "auto_queue"):
             if key in record:
                 record[key] = [int(uid) for uid in record[key] or []]
-        if any(key in record for key in ("waitlist", "waitlist_ap", "waitlist_altar_stage")):
+        if "waitlist" in record:
             record["reservists"] = _reservist_ids(record)
-            for suffix in ("_ap", "_altar_stage"):
-                record["reservist" + suffix] = _reservist_map(
-                    record, "reservist" + suffix, "waitlist" + suffix
-                )
-            for key in ("waitlist", "waitlist_ap", "waitlist_altar_stage"):
-                record.pop(key, None)
+            record.pop("waitlist")
+        for suffix in game.rules.member_fields:
+            legacy = "waitlist_" + suffix
+            if legacy in record:
+                key = "reservist_" + suffix
+                record[key] = _reservist_map(record, key, legacy)
+                record.pop(legacy)
         return record
 
     async def _set_search(self, message_id: int, data: dict):

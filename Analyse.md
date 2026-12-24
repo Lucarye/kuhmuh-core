@@ -59,3 +59,39 @@ Beim Laden und Entladen gleicht der Hub die Modulliste seiner gespeicherten Nach
 Die sieben Befehlsdefinitionen der sechs migrierten Cogs und von `adminhub` stimmen mit dem Migrationsstand überein. Alle vier freigegebenen Cogs ließen sich ohne Hub importieren. Lokal bestanden 74 Tests, davon 14 für den Hub. Die 28 geprüften Python-Dateien bestanden Ruff und Pyrefly ohne Fehler. Der Vergleich mit `ee18977` ergab repo-weit 77 statt 82 Ruff-Befunde und 42 statt 48 Pyrefly-Fehler. Es kamen keine neuen Fehler hinzu.
 
 Offen bleibt die Prüfung auf dem Server mit den dortigen Rollen, Discord-Integrationsrechten und der gespeicherten Panel-Nachricht. Die lokale Prüfung hat keine Discord-Nachrichten verändert.
+
+## 6. Zusammenführung der Gruppensuchen auf Basis von `d535e15` am 24.12.2026
+
+### Bestand und Umstellung
+
+Auf dem Ausgangsstand registrierte `groupfinder` den Guild-Befehl `/gruppensuche_v2` mit den Optionen `content_key`, `slots` und `title`. Für LIVE galt der Kanal `1486128654332203140` ohne zusätzliche Rollenbeschränkung. Der Groupfinder hielt den Suchzustand in einem Python-Dictionary. Eine neue Repository-Instanz hatte keinen Zugriff auf die Suche der vorherigen Instanz. Vor dem Entladen sind laufende Suchen abzuschließen oder für eine Neuerstellung zu sichern.
+
+Der Branch `feature/groupfinder-gruppensuche` führt die Funktionalität in `gruppensuche` zusammen. Der separate Paketordner entfällt im Arbeitsbaum. Die vorherige parallele Verfügbarkeit beider Live-Befehle aus Abschnitt 4 gilt hier nicht mehr. Die Definitionen von `/gruppensuche` und `/gs_test` bleiben stabil. Die individuelle Discord-Konfiguration von `/gruppensuche_v2` geht bei seiner Entfernung durch den nächsten vollständigen manuellen Guild-Sync verloren.
+
+### Vorlagen, Zugriff und Daten
+
+Der Spielkatalog enthält eine freie Suche und den BDO-Assistenten mit fünf Kategorien. Einfache Spiele verwenden eine oder mehrere `SearchTemplate`-Vorlagen. Ein eigener Assistent wird über `open_wizard` eingetragen. Beide Wege nutzen dieselbe Veröffentlichung und Platzvergabe. Eine weitere Spielauswahl mit zwei Vorlagen ist im Test abgedeckt. Die Einrichtung erfolgt im Code. Die Aufnahme beider Such-Cogs in den Admin-Hub bleibt zurückgestellt.
+
+Für neue Live-Posts prüft der Cog den bisherigen Groupfinder-Kanal und das Schreibrecht beim Öffnen und vor der Veröffentlichung. Bestehende Posts bleiben an ihre gespeicherten Kanäle gebunden. `/gs_test` verwendet den aktuellen beschreibbaren Textkanal und bei BDO die Testrolle. Der bisherige Groupfinder-Testkontext unter `/gruppensuche_v2` entfällt.
+
+Die Red-Konfigurationen von `Gruppensuche` und `GruppensucheTest` behalten den Identifier `935771234123` und ihre getrennten Namensräume. Die Button-IDs bestehender BDO-Posts bleiben erhalten. Neue freie Suchen tragen `category="quick"`, Spiel- und Vorlagenschlüssel und eine gespeicherte Beschriftung. Sie haben keinen festen Termin. Bis zum manuellen Schließen erscheinen sie im jeweiligen Dashboard unter „Gruppen ohne Termin“. Der Ersteller einer freien Suche kann selbst beitreten.
+
+`reservists` bleibt die Liste der angemeldeten Personen ohne aktiven Platz. Nur die geordnete Teilmenge `auto_queue` rückt bei freien Plätzen nach. Alte `waitlist`- und `reservists`-Einträge gelten ohne diesen Zusatz als freiwillige Reserve. Wechsel übernehmen AP und Altarstufe. Der Reservisten-Ping berücksichtigt nur freiwillig Eingetragene.
+
+### Nachweise und offene Betriebsprüfung
+
+Lokal bestanden 85 Tests mit Python 3.11.9 und Red 3.5.24. Ein zusätzlicher Prüflauf mit je 10.000 simulierten Aktionen für freie Suchen und Altar prüfte Kapazität, Reihenfolge, eindeutige Belegung und gespeicherte Werte. Das Beispiel im README, dessen lokale Links und die drei Red-Pakettypen wurden geprüft. Ruff, Formatprüfung und Pyrefly meldeten in den 38 geprüften Dateien keine Fehler. Gegenüber `d535e15` gingen die repo-weiten Ruff-Befunde von 77 auf 17 und die Pyrefly-Fehler von 42 auf 29 zurück. Es kam kein neuer Fehler hinzu.
+
+Für den Server sind Paketquellen und Installation, Red-Ladezustand, registrierte Discord-Befehle, Integrationsrechte und Laufzeitverhalten weiter offen. Weder Deployment noch Synchronisation wurden ausgeführt. Die Schritte für den Wechsel stehen im [README](README.md).
+
+## 7. Spielpakete und gemeinsamer Kern am 24.12.2026
+
+Der Arbeitsstand aus Abschnitt 6 wurde im selben Branch weiter aufgeteilt. Von zuvor 25 Python-Dateien im Hauptordner bleiben `__init__.py`, `base.py` und `settings.py`. `core/` enthält Zugriff, Teilnahme, Warteliste und Zeitberechnungen. `posts/` übernimmt Veröffentlichung, gemeinsame Darstellung, Buttons und Benachrichtigungen.
+
+`games/generic/` stellt die freie Suche und das Standardformular. Der Katalog lädt weitere Python-Unterpakete in `games/` mit einer exportierten `GAME`-Definition. Für einfache Spiele reichen Vorlagen. BDO ergänzt die gemeinsamen Klassen `GameRules`, `PublicPostView` und `SessionView` durch eigene Regeln, Buttons und Assistentenschritte in `games/bdo/`. AP, Altarstufen, Ping-Rollen und BDO-Kategorien liegen dort. Beide Such-Cogs verwenden jeweils ihren eigenen Katalog im eigenen Modulnamensraum.
+
+Die Auswahl gespeicherter Posts erfolgt vorrangig über `game_key`. Bei älteren Datensätzen ohne Schlüssel ist die bisherige Kategorie maßgeblich. Eine Kategorie darf nur einem Spiel zugeordnet werden. Fehlt das zugehörige Spiel, überspringt die Gruppensuche dessen Datensätze beim Registrieren von Buttons und bei der Terminprüfung. Der Test mit entfernter Erweiterung bestätigte, dass die Daten dabei unverändert bleiben und nach Rückkehr des Spiels wieder verwendbar sind.
+
+Die statische Prüfung fand außerhalb von `games/bdo/` keine BDO-Imports im Paket `gruppensuche`. Eine isolierte Kopie ohne BDO lud LIVE und TEST mit einer freien Suche und einem neuen Beispielspiel. Veröffentlichen und Nachrücken funktionierten mit simuliertem Discord. Das Paketbeispiel im README wurde zusätzlich mit BDO in beiden Namensräumen geprüft.
+
+Im Vergleich mit dem Stand vor der Umordnung blieben die 57 bisherigen Einstellungen, die Schrittfolgen für elf BDO-Varianten und 35 von 36 Beispielposts gleich. Bei einem künstlichen Mischdatensatz zeigt die freie Suche jetzt keine fremden AP-Werte mehr an. Alle 90 Tests bestanden. Ruff, Formatprüfung und Pyrefly ergaben in den 47 geprüften Dateien keine Fehler. Die externen Befehlsdefinitionen und die offenen Betriebsprüfungen aus Abschnitt 6 bleiben unverändert.
