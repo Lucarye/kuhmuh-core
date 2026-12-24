@@ -1,0 +1,23 @@
+{
+    "author": [
+        "Lucarye"
+    ],
+    "name": "export",
+    "short": "Exportiert Mitglieder und Rollenrechte",
+    "description": "Exportiert Mitglieder und Rollenrechte auf zwei Excel-Tabellenblättern.",
+    "install_msg": "✅ Export-Cog erfolgreich installiert! Nutze `/export`.",
+    "requirements": [],
+    "tags": [
+        "export",
+        "member",
+        "roles",
+        "permissions",
+        "xlsx",
+        "admin"
+    ],
+    "hidden": false,
+    "disabled": false,
+    "min_bot_version": "3.5.0",
+    "end_user_data_statement": "Erzeugt den Export im Arbeitsspeicher und speichert keine Mitgliederdaten dauerhaft.",
+    "type": "COG"
+}

@@ -93,3 +93,8 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – Die V2-Umgebung enthält `tzdata==2026.5` für Europe/Berlin und `pip` in der Dev-Gruppe für den Import von Red. Red bleibt auf der im Projekt festgelegten Version 3.5.24.
 - Geprüft mit Python 3.11.9, `uv lock --check`, Zeitzonen- und Red-Import und den 24 bestehenden V2-Tests. V1-Quellstand `c623005` separat importiert. Keine Änderung am laufenden Bot.
+
+## 24.12.2026, 17:01:20 +01:00
+
+- AKTIV – `/export` behält Guild, Berechtigungen und Option `format`. Datenaufbereitung und XLSX-Erstellung sind getrennt. Rollen-IDs bleiben als Text erhalten, unbekannte Beitrittsmethoden werden als solche ausgewiesen. Doppelte Alias-Spalten entfallen.
+- Zwei Tests für Zugriff, Beitrittsdaten und XLSX/XML sowie Ruff und Pyrefly erfolgreich. Kein Live-Export.
