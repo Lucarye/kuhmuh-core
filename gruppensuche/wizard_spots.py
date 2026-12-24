@@ -4,9 +4,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .helpers import _olun_tier_label
-from .session import Step, WizardSession
-from .settings import (
+from .games.bdo.helpers import _olun_tier_label
+from .games.bdo.settings import (
     ACTIVE_SPOTS,
     CHEER_EMOJI,
     OLUN_EMOJI,
@@ -16,6 +15,7 @@ from .settings import (
     SPOT_TOTAL_AP,
     SPOTS,
 )
+from .session import Step, WizardSession
 from .wizard_base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:

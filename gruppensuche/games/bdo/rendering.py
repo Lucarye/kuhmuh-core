@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+from ...settings import MUHKUH_EMOJI
+from .altar import (
+    _altar_current_start_stage,
+    _altar_estimated_duration_minutes,
+    _altar_selected_ap_lines,
+    _fmt_altar_stage,
+    _fmt_duration_minutes,
+)
+from .helpers import (
+    _boss_name,
+    _fmt_thousands_de,
+    _normalize_atoraxxion_runs,
+    _olun_tier_label,
+    _spot_name,
+)
+from .settings import (
+    AKVK_NORMAL,
+    AKVK_SCHWER,
+    ATORAXXION_DUNGEONS,
+    CHEER_EMOJI,
+    EDANIA_EMOJI,
+    GYFIN_EMOJI,
+    MIRUMOK_EMOJI,
+    OLUN_EMOJI,
+    OLUN_REQ,
+    OLUN_TOTAL_AP,
+    PILAFE_EMOJI,
+    SPOT_REQ,
+    SPOT_TOTAL_AP,
+)
+
+
+def post_title(data: dict, cat: str) -> str:
+    if cat == "muhhelfer":
+        diff = str(data.get("difficulty", "normal")).lower()
+        diff_label = "Schwer" if diff == "schwer" else "Normal"
+        title = f"{MUHKUH_EMOJI} Gruppensuche – Muhhelfer ({diff_label})"
+    elif cat == "spots":
+        spot = str(data.get("spot_key", ""))
+        if spot == "olun":
+            tier = str(data.get("olun_tier", "normal"))
+            tier_label = _olun_tier_label(tier)
+            title = f"{OLUN_EMOJI} Gruppensuche – Olun ({tier_label})"
+        else:
+            if spot == "mirumok":
+                emoji = MIRUMOK_EMOJI
+            elif spot == "gyfin":
+                emoji = GYFIN_EMOJI
+            elif spot == "olun":
+                emoji = OLUN_EMOJI
+            elif spot == "edania":
+                emoji = EDANIA_EMOJI
+            else:
+                emoji = CHEER_EMOJI
+            title = f"{emoji} Gruppensuche – {_spot_name(spot)}"
+    else:
+        if cat == "altar":
+            title = "🩸 Gruppensuche – Altar des Blutes"
+        elif cat == "atoraxxion":
+            title = "🏛️ Gruppensuche – Atoraxxion"
+        else:
+            title = f"{PILAFE_EMOJI} Gruppensuche – Pila Fe"
+
+    return title
+
+
+def post_details(data: dict, cat: str, owner_display: str, max_players: int) -> str:
+    req_text = data.get("req_text") or ""
+
+    if cat == "muhhelfer":
+        diff = str(data.get("difficulty", "normal")).lower()
+        diff_label = "Schwer" if diff == "schwer" else "Normal"
+        diff_icon = "🔴" if diff == "schwer" else "🟢"
+        req_default = AKVK_SCHWER if diff == "schwer" else AKVK_NORMAL
+        req = req_text or req_default
+
+        header = (
+            f"**Suchender:** {owner_display}\n"
+            f"**Kategorie:** Muhhelfer (LoML Bosse)\n"
+            f"**Schwierigkeit:** {diff_icon} {diff_label}\n"
+            f"**Anforderung AK/VK:** {req}\n"
+            f"**Max. Teilnehmer:** {max_players}\n\n"
+        )
+
+        boss_runs = data.get("boss_runs") or {}
+        boss_lines = []
+        has_double = False
+        for key, runs in boss_runs.items():
+            name = _boss_name(str(key))
+            if int(runs) >= 2:
+                has_double = True
+                boss_lines.append(f"• {name} **(Doppel Run)**")
+            else:
+                boss_lines.append(f"• {name}")
+
+        bosses_block = "**Bosse:**\n" + ("\n".join(boss_lines) if boss_lines else "—") + "\n\n"
+        if has_double:
+            bosses_block += "⚠️ **2. Charakter erforderlich**\n\n"
+
+        return header + bosses_block
+
+    elif cat == "spots":
+        spot = str(data.get("spot_key", ""))
+        if spot == "olun":
+            tier = str(data.get("olun_tier", "normal")).lower()
+            req_default = OLUN_REQ.get(tier, "")
+        else:
+            req_default = SPOT_REQ.get(spot, "")
+        req = req_text or req_default
+
+        header = (
+            f"**Suchender:** {owner_display}\n"
+            f"**Kategorie:** Gruppenspots\n"
+            f"**Anforderung AK/VK:** {req if req else '—'}\n"
+            f"**Max. Teilnehmer:** {max_players}\n\n"
+        )
+
+        spot_block = ""
+        if spot == "olun":
+            tier = str(data.get("olun_tier", "normal")).lower()
+            tier_label = _olun_tier_label(tier)
+            spot_block += (
+                f"**Spot:** Olun\n**Stufe:** {tier_label}\n{OLUN_TOTAL_AP.get(tier, '')}\n\n"
+            )
+        else:
+            total_ap = SPOT_TOTAL_AP.get(spot, "")
+            if total_ap:
+                spot_block += f"**Spot:** {_spot_name(spot)}\n{total_ap}\n\n"
+            else:
+                spot_block += f"**Spot:** {_spot_name(spot)}\n\n"
+
+        return header + spot_block
+
+    elif cat == "altar":
+        req_text = data.get("req_text") or ""
+        req_line = f"**Gewünschte AP:** {req_text}\n" if req_text else "**Gewünschte AP:** —\n"
+
+        target = data.get("altar_target_step")
+        target_txt = _fmt_altar_stage(target)
+
+        start_stage = _altar_current_start_stage(data)
+        start_stage_txt = _fmt_altar_stage(start_stage)
+
+        duration_minutes = _altar_estimated_duration_minutes(data)
+        duration_calc_txt = (
+            _fmt_duration_minutes(duration_minutes) if duration_minutes is not None else "—"
+        )
+        try:
+            target_stage_int = int(target) if target is not None else None
+        except (TypeError, ValueError):
+            target_stage_int = None
+        if (
+            duration_minutes is None
+            and start_stage is not None
+            and target_stage_int is not None
+            and target_stage_int < start_stage
+        ):
+            duration_calc_txt = "Noch nicht berechenbar"
+
+        current_group_size = len(list(data.get("participants") or []))
+        duration_hint = (
+            f"⚠️ Berechnung basiert auf aktueller Gruppenzusammensetzung ({current_group_size}/{max_players}).\n"
+            "_Hinweis: Pro Stufe werden maximal 8 Minuten berechnet._\n\n"
+        )
+
+        selected_ap_lines = _altar_selected_ap_lines(
+            start_step=start_stage,
+            target_step=target,
+        )
+        recommended_lines = "\n".join(selected_ap_lines) if selected_ap_lines else "—"
+
+        header = (
+            f"**Suchender:** {owner_display}\n"
+            f"**Kategorie:** Altar des Blutes\n"
+            + req_line
+            + f"**Max. Teilnehmer:** {max_players}\n\n"
+        )
+
+        altar_block = (
+            f"**Fortschritt:**\n"
+            f"• Niedrigste aktuelle Gruppen-Stufe: {start_stage_txt}\n"
+            f"• Ziel-Stufe: {target_txt}\n"
+            f"• Geschätzte Dauer: {duration_calc_txt}\n\n"
+            + duration_hint
+            + f"**Empfohlene Stufenwerte:**\n"
+            f"{recommended_lines}\n\n"
+        )
+
+        return header + altar_block
+
+    elif cat == "atoraxxion":
+        runs = _normalize_atoraxxion_runs(data)
+
+        req_text = data.get("req_text") or ""
+        req_line = f"**Gewünschte AP:** {req_text}\n" if req_text else "**Gewünschte AP:** —\n"
+
+        header = (
+            f"**Suchender:** {owner_display}\n"
+            f"**Kategorie:** Atoraxxion\n" + req_line + f"**Max. Teilnehmer:** {max_players}\n\n"
+        )
+
+        dungeon_map = dict(ATORAXXION_DUNGEONS)
+        all_keys = set(dungeon_map)
+        runs_ordered = runs
+
+        if runs_ordered and set(runs_ordered) == all_keys:
+            run_label = "Kompletter Run"
+        elif runs_ordered:
+            run_label = "Teil-Run"
+        else:
+            run_label = "—"
+
+        run_count = len(runs_ordered)
+
+        selection_block = f"**🏛️ Run:** {run_label} ({run_count}/4)\n\n"
+        if runs_ordered:
+            lines_sel = "\n".join([f"• **{dungeon_map[k]}**" for k in runs_ordered])
+            selection_block += f"**Dungeons:**\n{lines_sel}\n\n"
+
+        return header + selection_block
+
+    else:
+        amount = _fmt_thousands_de(data.get("scroll_amount"))
+        header = (
+            f"**Suchender:** {owner_display}\n"
+            f"**Kategorie:** Pila Fe Schriftrollen\n"
+            f"**Menge:** {amount}\n"
+            f"**Max. Teilnehmer:** {max_players}\n\n"
+        )
+
+        return header
+
+
+def change_label(data: dict) -> str:
+    cat = str(data.get("category", "") or "").lower()
+    change_type = "Gruppensuche"
+    if cat == "muhhelfer":
+        diff = str(data.get("difficulty", "normal")).lower()
+        diff_label = "Schwer" if diff == "schwer" else "Normal"
+        change_type = f"Muhhelfer ({diff_label})"
+    elif cat == "spots":
+        spot = str(data.get("spot_key", "") or "").lower()
+        if spot == "olun":
+            tier = str(data.get("olun_tier", "normal")).lower()
+            tier_label = _olun_tier_label(tier)
+            change_type = f"Gruppenspots – Olun ({tier_label})"
+        else:
+            change_type = f"Gruppenspots – {_spot_name(spot) if spot else '—'}"
+    elif cat == "pilafe":
+        change_type = "Pila Fe"
+    elif cat == "atoraxxion":
+        change_type = "Atoraxxion"
+    elif cat == "altar":
+        change_type = "Altar des Blutes"
+    return change_type

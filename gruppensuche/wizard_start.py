@@ -6,13 +6,9 @@ from typing import TYPE_CHECKING
 import discord
 
 from .core.timing import _format_day, _now_local
+from .games.bdo.settings import CHEER_EMOJI, ENABLED_CATEGORIES, PILAFE_EMOJI
 from .session import Step, WizardSession
-from .settings import (
-    CHEER_EMOJI,
-    ENABLED_CATEGORIES,
-    MUHKUH_EMOJI,
-    PILAFE_EMOJI,
-)
+from .settings import MUHKUH_EMOJI
 from .wizard_base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:

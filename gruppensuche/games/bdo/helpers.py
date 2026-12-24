@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import random
 
+from ...settings import MUHKUH_EMOJI
 from .settings import (
     ATORAXXION_DUNGEONS,
     BOSSES,
@@ -10,7 +11,6 @@ from .settings import (
     EDANIA_EMOJI,
     GYFIN_EMOJI,
     MIRUMOK_EMOJI,
-    MUHKUH_EMOJI,
     NEGATIVE_EASTER_EGG_TEXT_POOL,
     OLUN_EMOJI,
     PILAFE_EMOJI,
@@ -130,29 +130,6 @@ def _easter_egg_pool(ap_val: str | None) -> list[str]:
     return EASTER_EGG_TEXT_POOL
 
 
-def _ensure_easter_egg_text(data: dict, user_id: int, ap_val: str | None) -> str | None:
-    """
-    Würfelt EINMALIG einen Text, wenn AP triggern.
-    Speichert pro Post pro User in data['easter_egg_texts'].
-    """
-    if not _ap_triggers_easter_egg(ap_val):
-        return None
-
-    egg_map = data.get("easter_egg_texts")
-    if not isinstance(egg_map, dict):
-        egg_map = {}
-
-    key = str(user_id)
-    pool = _easter_egg_pool(ap_val)
-    if key in egg_map and str(egg_map[key]).strip() in pool:
-        return str(egg_map[key])
-
-    txt = random.choice(pool) if pool else "✨"
-    egg_map[key] = txt
-    data["easter_egg_texts"] = egg_map
-    return txt
-
-
 def _sync_easter_egg_text(data: dict, user_id: int, ap_val: str | None) -> str | None:
     """
     Stellt sicher:
@@ -181,8 +158,7 @@ def _sync_easter_egg_text(data: dict, user_id: int, ap_val: str | None) -> str |
 
 
 def _fmt_player_with_ap_and_egg(mention: str, ap_val: str | None, egg_text: str | None) -> str:
-    ap_disp = _fmt_thousands_de(ap_val) if ap_val else None
-    base = f"{mention} ({ap_disp} AP)" if ap_disp else mention
+    base = _fmt_player_with_ap(mention, ap_val)
     if egg_text:
         return f"{base} ✨ {egg_text}"
     return base

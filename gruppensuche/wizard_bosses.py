@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .helpers import _boss_name, _sum_runs
+from .games.bdo.helpers import _boss_name, _sum_runs
+from .games.bdo.settings import AKVK_NORMAL, AKVK_SCHWER, BOSSES
 from .session import Step, WizardSession
-from .settings import AKVK_NORMAL, AKVK_SCHWER, BOSSES, MUHKUH_EMOJI
+from .settings import MUHKUH_EMOJI
 from .wizard_base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:

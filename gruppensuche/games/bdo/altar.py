@@ -77,7 +77,7 @@ ALTAR_BOSS_BY_STEP = {
     6: "Ronin",
     9: "Sangoon",
     12: "Duoksini",
-    15: "Kumiho",
+    15: "Gumiho",
     18: "Jigwi",
     21: "Jordine",
     24: "Enslar",

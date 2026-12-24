@@ -16,7 +16,7 @@ from gruppensuche.core.timing import (
     due_action,
 )
 from gruppensuche.edits import apply_changes
-from gruppensuche.helpers import _normalize_atoraxxion_runs
+from gruppensuche.games.bdo.helpers import _normalize_atoraxxion_runs
 from gruppensuche.modals import APModal, DetailsModal, open_modal
 from gruppensuche.participation import RegistrationError, update_registration
 from gruppensuche.post_views import ClosedPostView, PublicPostView

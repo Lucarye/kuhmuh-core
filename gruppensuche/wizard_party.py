@@ -6,15 +6,13 @@ from typing import TYPE_CHECKING
 import discord
 
 from .categories import _allowed_party_range
-from .helpers import _olun_tier_label, _party_size_help_text, _spot_name
-from .session import Step, WizardSession
-from .settings import (
+from .games.bdo.helpers import _olun_tier_label, _party_size_help_text, _spot_name
+from .games.bdo.settings import (
     AKVK_NORMAL,
     AKVK_SCHWER,
     CHEER_EMOJI,
     GYFIN_EMOJI,
     MIRUMOK_EMOJI,
-    MUHKUH_EMOJI,
     OLUN_EMOJI,
     OLUN_REQ,
     OLUN_TOTAL_AP,
@@ -22,6 +20,8 @@ from .settings import (
     SPOT_REQ,
     SPOT_TOTAL_AP,
 )
+from .session import Step, WizardSession
+from .settings import MUHKUH_EMOJI
 from .wizard_base import WizardBaseView
 
 if TYPE_CHECKING:

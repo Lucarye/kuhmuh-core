@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .helpers import _fmt_thousands_de, _parse_int_strict
+from .games.bdo.helpers import _fmt_thousands_de, _parse_int_strict
 from .session import Step, WizardSession
 
 if TYPE_CHECKING:

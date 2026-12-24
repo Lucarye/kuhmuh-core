@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .altar import _build_altar_values_embed
+from .games.bdo.altar import _build_altar_values_embed
 from .modals import open_ap_form
 
 if TYPE_CHECKING:

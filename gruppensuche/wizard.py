@@ -6,13 +6,10 @@ import discord
 
 from .categories import _default_req_for
 from .core.access import _is_admin_only
-from .helpers import _sum_runs
+from .games.bdo.helpers import _sum_runs
+from .games.bdo.settings import ACTIVE_SPOTS, ENABLED_CATEGORIES
 from .modals import DetailsModal, open_modal
 from .session import Step, WizardSession
-from .settings import (
-    ACTIVE_SPOTS,
-    ENABLED_CATEGORIES,
-)
 from .wizard_bosses import BossSelectView, DifficultyView, DoubleRunView
 from .wizard_dungeons import AltarStepView, AtoraxxionRunView
 from .wizard_party import PartySizeView

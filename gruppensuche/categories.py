@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from .settings import (
-    AKVK_NORMAL,
-    AKVK_SCHWER,
-    OLUN_REQ,
-    SPOT_REQ,
-)
+from .games.bdo.settings import AKVK_NORMAL, AKVK_SCHWER, OLUN_REQ, SPOT_REQ
 
 
 def _allowed_party_range(category: str) -> tuple[int, int]:

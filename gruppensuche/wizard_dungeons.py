@@ -4,14 +4,15 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .altar import (
+from .games.bdo.altar import (
     ALTAR_BOSS_BY_STEP,
     ALTAR_REQUIRED_STATS_BY_STEP,
     _build_altar_values_embed,
     _fmt_altar_stage,
 )
+from .games.bdo.settings import ATORAXXION_DUNGEONS
 from .session import Step, WizardSession
-from .settings import ATORAXXION_DUNGEONS, WIZARD_TIMEOUT_SECONDS
+from .settings import WIZARD_TIMEOUT_SECONDS
 from .wizard_base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:

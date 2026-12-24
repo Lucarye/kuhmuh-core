@@ -8,15 +8,10 @@ from .categories import _allowed_party_range
 from .core import log
 from .core.access import _is_admin_only
 from .core.timing import _now_local
-from .helpers import _ensure_easter_egg_text, _spot_name
-from .post_views import ClosedPostView, PublicPostView
-from .rendering import build_public_embed
-from .session import WizardSession
-from .settings import (
+from .games.bdo.helpers import _spot_name, _sync_easter_egg_text
+from .games.bdo.settings import (
     ACTIVE_SPOTS,
     ENABLED_CATEGORIES,
-    FEATURE_POST_IN_CURRENT_CHANNEL,
-    GUILD_ID,
     ROLE_ALTAR_ID,
     ROLE_ATORAXXION_ID,
     ROLE_NORMAL_ID,
@@ -26,9 +21,11 @@ from .settings import (
     ROLE_PILAFE_ID,
     ROLE_SCHWER_ID,
     SPOT_PING_ROLE,
-    TEST_CHANNEL_ID,
-    TEST_ROLE_ID,
 )
+from .post_views import ClosedPostView, PublicPostView
+from .rendering import build_public_embed
+from .session import WizardSession
+from .settings import FEATURE_POST_IN_CURRENT_CHANNEL, GUILD_ID, TEST_CHANNEL_ID, TEST_ROLE_ID
 
 if TYPE_CHECKING:
     from .base import SearchCog
@@ -321,7 +318,7 @@ class Posts:
             "altar_cleared_step": session.altar_cleared_step,
             "altar_target_step": session.altar_target_step,
         }
-        _ensure_easter_egg_text(data, owner_id, session.own_ap)
+        _sync_easter_egg_text(data, owner_id, session.own_ap)
 
         if session.category == "muhhelfer":
             data["difficulty"] = session.difficulty or "normal"

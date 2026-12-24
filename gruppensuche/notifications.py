@@ -10,7 +10,8 @@ import discord
 from .core import log
 from .core.roster import _reservist_ids
 from .core.timing import _fmt_number, _format_day, _format_remaining, _now_local, due_action
-from .helpers import _category_emoji, _olun_tier_label, _spot_name
+from .games.bdo.helpers import _category_emoji
+from .games.bdo.rendering import change_label
 from .settings import (
     FEATURE_DM_REMINDERS,
     GUILD_ID,
@@ -138,26 +139,7 @@ class Notifications:
 
         cat_emoji = _category_emoji(data)
 
-        cat = str(data.get("category", "") or "").lower()
-        change_type = "Gruppensuche"
-        if cat == "muhhelfer":
-            diff = str(data.get("difficulty", "normal")).lower()
-            diff_label = "Schwer" if diff == "schwer" else "Normal"
-            change_type = f"Muhhelfer ({diff_label})"
-        elif cat == "spots":
-            spot = str(data.get("spot_key", "") or "").lower()
-            if spot == "olun":
-                tier = str(data.get("olun_tier", "normal")).lower()
-                tier_label = _olun_tier_label(tier)
-                change_type = f"Gruppenspots – Olun ({tier_label})"
-            else:
-                change_type = f"Gruppenspots – {_spot_name(spot) if spot else '—'}"
-        elif cat == "pilafe":
-            change_type = "Pila Fe"
-        elif cat == "atoraxxion":
-            change_type = "Atoraxxion"
-        elif cat == "altar":
-            change_type = "Altar des Blutes"
+        change_type = change_label(data)
 
         lines: list[str] = []
         CHANGE_EMOJIS = {

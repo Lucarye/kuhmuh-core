@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .altar import _altar_ap_warning_for_target
-from .helpers import _parse_int_strict, _sync_easter_egg_text
+from .games.bdo.altar import _altar_ap_warning_for_target
+from .games.bdo.helpers import _parse_int_strict, _sync_easter_egg_text
 from .settings import GUILD_ID
 
 if TYPE_CHECKING:
