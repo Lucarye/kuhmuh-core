@@ -108,3 +108,8 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – Rollenereignisse und `[p]willkommen_initialisieren` mit unverändertem Config-Schlüssel migriert. Historie, Medienwahl und Ausgabe getrennt. Gleichzeitige Änderungen an der Guild-Historie werden nacheinander verarbeitet. Die Sonderbegrüßung hängt vom Zufallsentscheid ab.
 - Drei Tests für Rückkehr, Initialisierung und parallele Ereignisse inklusive Versandfehler sowie Ruff und Pyrefly erfolgreich. Medien-Thread und Ersatzbild nicht live geprüft.
+
+## 24.12.2026, 17:02:13 +01:00
+
+- AKTIV – `/dashboard` mit Optionen, Rollen, persistenten Buttons, Config-ID und siebentägiger Ansicht migriert. Live und Test lesen ausschließlich die jeweilige Quelle. Bereinigung nur bei wiederholt bestätigter fehlender Nachricht und unverändertem Datensatz. Bei Berechtigungsfehlern bleiben Ziel und Daten erhalten.
+- Fünf Tests für Rollen, Buttons, Anzeige, Quellentrennung und Bereinigung sowie Ruff und Pyrefly erfolgreich. Discord-Rechte im Ziel- und Logkanal nicht live geprüft.

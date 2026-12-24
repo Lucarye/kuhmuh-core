@@ -1,0 +1,20 @@
+{
+    "author": [
+        "Lucarye"
+    ],
+    "install_msg": "Mit /dashboard die gewünschte Übersicht posten oder aktualisieren.",
+    "name": "gruppenübersicht",
+    "short": "Sieben-Tage-Übersicht für Gruppensuchen.",
+    "description": "Zeigt Live- und Testsuchen getrennt und verwaltet DM-Erinnerungen über Rollen.",
+    "tags": [
+        "dashboard",
+        "gruppen",
+        "bdo"
+    ],
+    "requirements": [
+        "tzdata"
+    ],
+    "min_bot_version": "3.5.0",
+    "end_user_data_statement": "Speichert je Server die Kanal- und Nachrichten-IDs der beiden Übersichten.",
+    "type": "COG"
+}
