@@ -113,3 +113,9 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – `/dashboard` mit Optionen, Rollen, persistenten Buttons, Config-ID und siebentägiger Ansicht migriert. Live und Test lesen ausschließlich die jeweilige Quelle. Bereinigung nur bei wiederholt bestätigter fehlender Nachricht und unverändertem Datensatz. Bei Berechtigungsfehlern bleiben Ziel und Daten erhalten.
 - Fünf Tests für Rollen, Buttons, Anzeige, Quellentrennung und Bereinigung sowie Ruff und Pyrefly erfolgreich. Discord-Rechte im Ziel- und Logkanal nicht live geprüft.
+
+## 24.12.2026, 17:26:49 +01:00
+
+- AKTIV – `/gruppensuche` mit fünf Kategorien und unveränderten Command-, Config- und Button-IDs migriert. Assistent, Teilnahme, Anzeige, Bearbeitung, Speicherung und Benachrichtigungen getrennt. Gleichzeitige Änderungen werden pro Post serialisiert. Beim Absenden werden Rechte erneut geprüft und doppelte Posts aus derselben Sitzung verhindert.
+- Alte Wartelisten werden beim nächsten Speichern übernommen. Relative Startzeiten beziehen sich auf die Erstellung oder nach einer Terminänderung auf das optionale Feld `start_reference`. Rollen für den DM-Verzicht entsprechen dem Dashboard. Es gibt keinen Ausweichversand in den Systemkanal.
+- 21 Tests mit lokalem Red-JSON-Treiber und simuliertem Discord, Ruff und Pyrefly erfolgreich. Kein Live-Versand, keine automatische Slash-Synchronisation. Admin-Hub bewusst zurückgestellt.
