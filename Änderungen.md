@@ -88,3 +88,8 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 - AKTIV: Die Payout-Übersicht besitzt persistente Seitenbuttons und wird nach einem Bot-Neustart wieder registriert. Ein erneuter `/payout`-Aufruf ohne Optionen ersetzt die serverweit gespeicherte Übersicht; alte, vor dieser Änderung gepostete Nachrichten müssen einmalig manuell gelöscht werden.
 - AKTIV: Cog-interne Rollen- und Owner-Prüfungen für `/payout` entfernt. Der Zugriff auf den Command wird über Discord-Server-Integrationen gesteuert; alle mit Channel-Zugriff dürfen die Seitenbuttons verwenden. Die Rollen zur Auswahl angezeigter Mitglieder bleiben unverändert.
 - Validierung: 23 gezielte Verhaltenstests, darunter persistente Discord-View-Registrierung, Neustart, paralleles Neuposten und Fehlerfälle; Pylance-Syntaxprüfung, Red-Lifecycle-Prüfung und `git diff --check` erfolgreich. Laufender Discord-Bot nicht getestet; kein Slash-Sync erforderlich, da die Command-Definition unverändert ist.
+
+## 24.12.2026, 16:56:18 +01:00
+
+- AKTIV – Die V2-Umgebung enthält `tzdata==2026.5` für Europe/Berlin und `pip` in der Dev-Gruppe für den Import von Red. Red bleibt auf der im Projekt festgelegten Version 3.5.24.
+- Geprüft mit Python 3.11.9, `uv lock --check`, Zeitzonen- und Red-Import und den 24 bestehenden V2-Tests. V1-Quellstand `c623005` separat importiert. Keine Änderung am laufenden Bot.

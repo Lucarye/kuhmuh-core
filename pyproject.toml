@@ -2,10 +2,17 @@
 name = "kuhmuh-core"
 version = "0.1.0"
 requires-python = "==3.11.*"
-dependencies = ["Red-DiscordBot==3.5.24"]
+dependencies = [
+    "Red-DiscordBot==3.5.24",
+    "tzdata==2026.5",
+]
 
 [dependency-groups]
-dev = ["ruff", "pyrefly"]
+dev = [
+    "ruff",
+    "pyrefly",
+    "pip>=26.3.1",
+]
 
 [tool.uv]
 package = false  # Red-Cogs, kein installierbares Paket
