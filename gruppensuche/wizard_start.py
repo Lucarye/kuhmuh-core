@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from .core.timing import _format_day, _now_local
 from .session import Step, WizardSession
 from .settings import (
     CHEER_EMOJI,
@@ -12,7 +13,6 @@ from .settings import (
     MUHKUH_EMOJI,
     PILAFE_EMOJI,
 )
-from .timing import _format_day, _now_local
 from .wizard_base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:

@@ -13,6 +13,8 @@ from .altar import (
     _fmt_duration_minutes,
     _fmt_player_with_ap_stage_and_egg,
 )
+from .core.roster import _reservist_ids, _reservist_map
+from .core.timing import _format_day, _now_local
 from .helpers import (
     _boss_name,
     _fmt_player_with_ap,
@@ -20,8 +22,6 @@ from .helpers import (
     _fmt_thousands_de,
     _normalize_atoraxxion_runs,
     _olun_tier_label,
-    _reservist_ids,
-    _reservist_map,
     _spot_name,
 )
 from .settings import (
@@ -40,7 +40,6 @@ from .settings import (
     SPOT_REQ,
     SPOT_TOTAL_AP,
 )
-from .timing import _format_day, _now_local
 
 
 def build_public_embed(guild: discord.Guild, data: dict) -> discord.Embed:

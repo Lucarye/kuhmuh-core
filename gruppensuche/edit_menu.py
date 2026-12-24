@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import discord
 
 from .categories import _default_req_for
-from .helpers import _is_admin_only
+from .core.access import _is_admin_only
 from .modals import DetailsModal, open_ap_form, open_modal
 from .session import Step, WizardSession
 from .wizard_base import WizardBaseView

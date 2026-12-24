@@ -4,7 +4,7 @@ import datetime as dt
 import re
 from zoneinfo import ZoneInfo
 
-from .settings import FEATURE_AUTO_CLOSE, FEATURE_DM_REMINDERS
+from ..settings import FEATURE_AUTO_CLOSE, FEATURE_DM_REMINDERS
 
 WEEKDAYS_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
@@ -177,3 +177,28 @@ def due_action(post: dict, now: dt.datetime) -> str | None:
         if start and start - dt.timedelta(minutes=30) <= now < start:
             return "remind"
     return None
+
+
+def _fmt_number(val: int | str | None) -> str:
+    if val is None:
+        return "—"
+
+    try:
+        n = int(val)
+        return f"{n:,}".replace(",", ".")
+    except (ValueError, TypeError):
+        return str(val)
+
+
+def _format_remaining(seconds: int) -> str:
+    direction = "in" if seconds > 0 else "vor"
+    days, rem = divmod(abs(seconds), 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, sec = divmod(rem, 60)
+    if days:
+        return f"{direction} 1 Tag" if days == 1 else f"{direction} {days} Tagen"
+    if hours:
+        return f"{direction} {hours}h {minutes:02d}m"
+    if minutes:
+        return f"{direction} {minutes}m {sec:02d}s"
+    return f"{direction} {sec}s"
