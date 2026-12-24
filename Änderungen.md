@@ -103,3 +103,8 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 
 - AKTIV – Owner-Befehl `[p]nachrichteninfo` mit `--json` migriert. Nachrichtenlinks liefern Kanal- und Nachrichten-ID, Textausgaben lösen keine Erwähnungen aus. Die falsche Slash-Angabe aus den V1-Metadaten entfällt.
 - Drei Tests für Eingaben, Textaufteilung und JSON sowie Ruff und Pyrefly erfolgreich. Kein Discord-Abruf.
+
+## 24.12.2026, 17:01:31 +01:00
+
+- AKTIV – Rollenereignisse und `[p]willkommen_initialisieren` mit unverändertem Config-Schlüssel migriert. Historie, Medienwahl und Ausgabe getrennt. Gleichzeitige Änderungen an der Guild-Historie werden nacheinander verarbeitet. Die Sonderbegrüßung hängt vom Zufallsentscheid ab.
+- Drei Tests für Rückkehr, Initialisierung und parallele Ereignisse inklusive Versandfehler sowie Ruff und Pyrefly erfolgreich. Medien-Thread und Ersatzbild nicht live geprüft.
