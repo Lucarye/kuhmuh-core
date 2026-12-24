@@ -46,6 +46,13 @@ def _can_refresh_dashboard(member: discord.Member) -> bool:
 class Gruppenübersicht(commands.Cog):
     """Sieben-Tage-Übersicht für die Gruppensuche."""
 
+    ADMIN_HUB_ENABLED = True
+
+    def get_admin_panel(self):
+        from .admin import build_panel
+
+        return build_panel(self)
+
     def __init__(self, bot: Red):
         self.bot = bot
         self.config = Config.get_conf(
@@ -93,8 +100,12 @@ class Gruppenübersicht(commands.Cog):
         bereich: app_commands.Choice[str],
         aktion: app_commands.Choice[str],
     ) -> None:
-        await interaction.response.defer(ephemeral=True)
+        await self.run_dashboard(interaction, bereich.value, aktion.value, interaction.channel)
 
+    async def run_dashboard(
+        self, interaction: discord.Interaction, which: str, action: str, channel=None
+    ) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
         guild = interaction.guild
         if not guild or guild.id != GUILD_ID:
             await interaction.followup.send(
@@ -106,23 +117,19 @@ class Gruppenübersicht(commands.Cog):
             await interaction.followup.send("❌ Servermitglied erforderlich.", ephemeral=True)
             return
 
-        which = bereich.value
-        post = aktion.value == "post"
-        if which not in SOURCES or aktion.value not in {"post", "refresh"}:
+        post = action == "post"
+        if which not in SOURCES or action not in {"post", "refresh"}:
             result = "❌ Ungültige Auswahl."
         elif post and not _can_post_dashboard(interaction.user):
             result = "❌ Nur Admins dürfen das Dashboard posten oder verschieben."
         elif not _can_refresh_dashboard(interaction.user):
             result = "❌ Nur Admins und Offiziere dürfen aktualisieren."
-        elif post and not isinstance(interaction.channel, discord.TextChannel):
+        elif post and (
+            not isinstance(channel, discord.TextChannel) or channel.guild.id != guild.id
+        ):
             result = "❌ Bitte in einem Textkanal ausführen."
         else:
-            target = (
-                interaction.channel
-                if post and isinstance(interaction.channel, discord.TextChannel)
-                else None
-            )
-            result = await self._refresh_dashboard(guild, which, target)
+            result = await self._refresh_dashboard(guild, which, channel if post else None)
         await interaction.followup.send(result, ephemeral=True)
 
     async def force_refresh_all(self, guild_id: int):
