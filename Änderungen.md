@@ -88,3 +88,44 @@ Der gemeinsame Verlauf vor der Repo-Trennung steht weiterhin im Archiv unter [`.
 - AKTIV: Die Payout-Übersicht besitzt persistente Seitenbuttons und wird nach einem Bot-Neustart wieder registriert. Ein erneuter `/payout`-Aufruf ohne Optionen ersetzt die serverweit gespeicherte Übersicht; alte, vor dieser Änderung gepostete Nachrichten müssen einmalig manuell gelöscht werden.
 - AKTIV: Cog-interne Rollen- und Owner-Prüfungen für `/payout` entfernt. Der Zugriff auf den Command wird über Discord-Server-Integrationen gesteuert; alle mit Channel-Zugriff dürfen die Seitenbuttons verwenden. Die Rollen zur Auswahl angezeigter Mitglieder bleiben unverändert.
 - Validierung: 23 gezielte Verhaltenstests, darunter persistente Discord-View-Registrierung, Neustart, paralleles Neuposten und Fehlerfälle; Pylance-Syntaxprüfung, Red-Lifecycle-Prüfung und `git diff --check` erfolgreich. Laufender Discord-Bot nicht getestet; kein Slash-Sync erforderlich, da die Command-Definition unverändert ist.
+
+## 24.12.2026, 16:56:18 +01:00
+
+- AKTIV – Die V2-Umgebung enthält `tzdata==2026.5` für Europe/Berlin und `pip` in der Dev-Gruppe für den Import von Red. Red bleibt auf der im Projekt festgelegten Version 3.5.24.
+- Geprüft mit Python 3.11.9, `uv lock --check`, Zeitzonen- und Red-Import und den 24 bestehenden V2-Tests. V1-Quellstand `c623005` separat importiert. Keine Änderung am laufenden Bot.
+
+## 24.12.2026, 17:01:20 +01:00
+
+- AKTIV – `/export` behält Guild, Berechtigungen und Option `format`. Datenaufbereitung und XLSX-Erstellung sind getrennt. Rollen-IDs bleiben als Text erhalten, unbekannte Beitrittsmethoden werden als solche ausgewiesen. Doppelte Alias-Spalten entfallen.
+- Zwei Tests für Zugriff, Beitrittsdaten und XLSX/XML sowie Ruff und Pyrefly erfolgreich. Kein Live-Export.
+
+## 24.12.2026, 17:01:25 +01:00
+
+- AKTIV – Owner-Befehl `[p]nachrichteninfo` mit `--json` migriert. Nachrichtenlinks liefern Kanal- und Nachrichten-ID, Textausgaben lösen keine Erwähnungen aus. Die falsche Slash-Angabe aus den V1-Metadaten entfällt.
+- Drei Tests für Eingaben, Textaufteilung und JSON sowie Ruff und Pyrefly erfolgreich. Kein Discord-Abruf.
+
+## 24.12.2026, 17:01:31 +01:00
+
+- AKTIV – Rollenereignisse und `[p]willkommen_initialisieren` mit unverändertem Config-Schlüssel migriert. Historie, Medienwahl und Ausgabe getrennt. Gleichzeitige Änderungen an der Guild-Historie werden nacheinander verarbeitet. Die Sonderbegrüßung hängt vom Zufallsentscheid ab.
+- Drei Tests für Rückkehr, Initialisierung und parallele Ereignisse inklusive Versandfehler sowie Ruff und Pyrefly erfolgreich. Medien-Thread und Ersatzbild nicht live geprüft.
+
+## 24.12.2026, 17:02:13 +01:00
+
+- AKTIV – `/dashboard` mit Optionen, Rollen, persistenten Buttons, Config-ID und siebentägiger Ansicht migriert. Live und Test lesen ausschließlich die jeweilige Quelle. Bereinigung nur bei wiederholt bestätigter fehlender Nachricht und unverändertem Datensatz. Bei Berechtigungsfehlern bleiben Ziel und Daten erhalten.
+- Fünf Tests für Rollen, Buttons, Anzeige, Quellentrennung und Bereinigung sowie Ruff und Pyrefly erfolgreich. Discord-Rechte im Ziel- und Logkanal nicht live geprüft.
+
+## 24.12.2026, 17:26:49 +01:00
+
+- AKTIV – `/gruppensuche` mit fünf Kategorien und unveränderten Command-, Config- und Button-IDs migriert. Assistent, Teilnahme, Anzeige, Bearbeitung, Speicherung und Benachrichtigungen getrennt. Gleichzeitige Änderungen werden pro Post serialisiert. Beim Absenden werden Rechte erneut geprüft und doppelte Posts aus derselben Sitzung verhindert.
+- Alte Wartelisten werden beim nächsten Speichern übernommen. Relative Startzeiten beziehen sich auf die Erstellung oder nach einer Terminänderung auf das optionale Feld `start_reference`. Rollen für den DM-Verzicht entsprechen dem Dashboard. Es gibt keinen Ausweichversand in den Systemkanal.
+- 21 Tests mit lokalem Red-JSON-Treiber und simuliertem Discord, Ruff und Pyrefly erfolgreich. Kein Live-Versand, keine automatische Slash-Synchronisation. Admin-Hub bewusst zurückgestellt.
+
+## 24.12.2026, 17:29:28 +01:00
+
+- AKTIV – `/gs_test` verwendet die Module des daneben installierten Pakets `gruppensuche` im eigenen Namensraum. Der Live-Cog muss nicht geladen sein. `GruppensucheTest` behält getrennte Config und Buttons pro Nachricht. Rollen-Pings sind auch für ältere Posts auf die Testrolle begrenzt. Test-DMs berücksichtigen die eigene Opt-out-Rolle.
+- Drei Tests für isolierten Import, parallele Konfiguration, Opt-out und alte Rollen-IDs sowie Ruff und Pyrefly erfolgreich. Alle 61 Repo-Tests bestanden. Nutzer-Pings und DMs bleiben im Test möglich. Kein Live-Betrieb geprüft. Admin-Hub bewusst zurückgestellt.
+
+## 24.12.2026, 17:31:47 +01:00
+
+- AKTIV – `README.md` um Befehle, Rechte, Abhängigkeiten und Umstellung ergänzt. `Analyse.md` dokumentiert getrennte Config-Daten, die zusätzliche Gruppensuche im bestehenden V2-Cog, Kompatibilität, die für alle sechs Cogs zurückgestellte Admin-Hub-Aufnahme und offene Laufzeitprüfungen.
+- Paketmetadaten mit Red, alle neuen lokalen Dokumentationslinks, Befehlsdefinitionen gegen V1, `uv lock --check` und `git diff --check` geprüft. 61 Tests erfolgreich. Alle 47 migrierten Python- und Testdateien bestehen Ruff, die Formatprüfung und Pyrefly ohne Fehler. Die 82 Ruff- und 48 Pyrefly-Befunde im übrigen Repo sind auf `586a980` reproduzierbar.
