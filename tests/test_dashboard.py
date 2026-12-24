@@ -42,6 +42,30 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(run_count(dict(atoraxxion_run="complete_run")), 4)
 
+    async def test_undated_groups_use_original_link_and_hide_closed_posts(self):
+        source = MagicMock()
+        day = dt.date(2026, 12, 24)
+        record = dict(channel_id=2, category="quick", title="Test", template_label="**Spiel**")
+        source.config.guild.return_value.searches = AsyncMock(
+            return_value={
+                "3": record,
+                "4": dict(record, is_closed=True),
+                "5": dict(channel_id=2, category="altar", day_date_iso=day.isoformat()),
+            }
+        )
+        channel = MagicMock(spec=discord.TextChannel, fetch_message=AsyncMock())
+        channel.name = "suche"
+        self.guild.get_channel.return_value = channel
+        items = await self.cog._visible_searches(self.guild, source, day)
+        self.assertEqual([item["message_id"] for item in items], [3, 5])
+        text = render_dashboard("live", items, day).description or ""
+        self.assertIn("Gruppen ohne Termin (1)", text)
+        self.assertIn(r"\*\*Spiel\*\* – Test", text)
+        self.assertIn(f"https://discord.com/channels/{GUILD_ID}/2/3", text)
+        many = render_dashboard("live", [items[0]] * 100 + [items[1]], day).description or ""
+        self.assertLessEqual(len(many), 4096)
+        self.assertIn(f"https://discord.com/channels/{GUILD_ID}/2/5", many)
+
     async def test_roles_command_and_buttons(self):
         cmd = self.cog.dashboard_command
         self.assertEqual((cmd.name, cmd._guild_ids), ("dashboard", [GUILD_ID]))

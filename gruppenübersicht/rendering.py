@@ -94,6 +94,10 @@ def format_entry(data: dict) -> str:
     count = len(data.get("participants") or [])
     maximum = int(data.get("max_players") or 2)
     parts = []
+    if data.get("category") == "quick":
+        label = discord.utils.escape_markdown(str(data.get("template_label") or "Gruppensuche"))
+        title = discord.utils.escape_markdown(str(data.get("title") or "—"))
+        parts.append(f"{label} – {title}")
     for field, label in (("start_text", ""), ("duration_text", ""), ("req_text", "Req: ")):
         value = str(data.get(field) or "").strip()
         if value and value != "—":
@@ -111,15 +115,32 @@ def format_entry(data: dict) -> str:
 
 def render_dashboard(which: str, items: list[dict], today: dt.date) -> discord.Embed:
     groups = defaultdict(list)
+    quick = []
     for data in items:
-        groups[data["day_date_iso"], section(data)].append(data)
+        if data.get("category") == "quick":
+            if not data.get("is_closed"):
+                quick.append(data)
+        else:
+            groups[data["day_date_iso"], section(data)].append(data)
     lines = [
         "ℹ️ **Info**",
         "• 🟢 Offen  • 🔴 Voll/Geschlossen",
         "• „➜ #channel …“ ist der Jump-Link zum Post",
-        "• Anzeige immer für die nächsten **7 Tage**",
+        "• Termine für die nächsten **7 Tage**",
         "",
     ]
+    if quick:
+        lines.append(f"### Gruppen ohne Termin ({len(quick)})")
+        # Auch bei vielen freien Suchen Platz für die Wochenübersicht lassen.
+        remaining = 1800
+        for index, entry in enumerate(sorted(quick, key=status)):
+            line = format_entry(entry)
+            remaining -= len(line) + 1
+            if remaining < 0:
+                lines.append(f"… {len(quick) - index} weitere Gruppen ohne Termin")
+                break
+            lines.append(line)
+        lines.append("")
     for offset in range(7):
         day = today + dt.timedelta(days=offset)
         lines.append(f"### {_format_day(day)}")

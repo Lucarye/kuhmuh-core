@@ -258,9 +258,13 @@ class Gruppenübersicht(commands.Cog):
             if not isinstance(record, dict):
                 continue
             try:
-                day = dt.date.fromisoformat(record["day_date_iso"])
-                if not 0 <= (day - today).days < 7:
-                    continue
+                if record.get("category") == "quick":
+                    if record.get("is_closed"):
+                        continue
+                else:
+                    day = dt.date.fromisoformat(record["day_date_iso"])
+                    if not 0 <= (day - today).days < 7:
+                        continue
                 mid = int(key)
                 channel_id = int(record["channel_id"])
                 item: dict = dict(record, message_id=mid, channel_id=channel_id, guild_id=guild.id)
