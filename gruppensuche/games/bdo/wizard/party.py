@@ -5,9 +5,11 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .categories import _allowed_party_range
-from .games.bdo.helpers import _olun_tier_label, _party_size_help_text, _spot_name
-from .games.bdo.settings import (
+from ....settings import MUHKUH_EMOJI
+from ..categories import _allowed_party_range
+from ..helpers import _olun_tier_label, _party_size_help_text, _spot_name
+from ..session import Step, WizardSession
+from ..settings import (
     AKVK_NORMAL,
     AKVK_SCHWER,
     CHEER_EMOJI,
@@ -20,12 +22,10 @@ from .games.bdo.settings import (
     SPOT_REQ,
     SPOT_TOTAL_AP,
 )
-from .session import Step, WizardSession
-from .settings import MUHKUH_EMOJI
-from .wizard_base import WizardBaseView
+from .base import WizardBaseView
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from . import Wizard
 
 
 class PartySizeSelect(discord.ui.Select):
@@ -46,34 +46,28 @@ class PartySizeSelect(discord.ui.Select):
         self.host_view = host_view
 
     async def callback(self, interaction: discord.Interaction):
-        if interaction.user.id != self.host_view.session.user_id:
-            await self.host_view.cog._ephemeral_notice(interaction, "Das kannst nur du bedienen.")
-            return
-
         self.host_view.session.max_players = int(self.values[0])
 
         if self.host_view.session.mode == "create":
-            await self.host_view.cog.wizard.goto_next(
-                interaction, self.host_view.session, Step.PARTY
-            )
+            await self.host_view.wizard.goto_next(interaction, self.host_view.session, Step.PARTY)
             return
 
         with contextlib.suppress(discord.InteractionResponded):
             await interaction.response.defer(ephemeral=True)
 
-        await self.host_view.cog.edits.apply(interaction, self.host_view.session, Step.PARTY)
+        await self.host_view.wizard.edits.apply(interaction, self.host_view.session, Step.PARTY)
 
 
 class PartySizeView(WizardBaseView):
     def __init__(
         self,
-        cog: SearchCog,
+        wizard: Wizard,
         session: WizardSession,
         current: int | None = None,
         *,
         allow_one: bool = False,
     ):
-        super().__init__(cog, session)
+        super().__init__(wizard, session)
         self.allow_one = allow_one
 
         mn, mx = _allowed_party_range(session.category or "")
@@ -100,10 +94,6 @@ class PartySizeView(WizardBaseView):
             self.add_item(next_btn)
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if self.session.max_players is None:
             await self.cog._ephemeral_notice(
                 interaction,
@@ -112,15 +102,11 @@ class PartySizeView(WizardBaseView):
             )
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.PARTY)
+        await self.wizard.goto_next(interaction, self.session, Step.PARTY)
 
     async def _back(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         target = Step.EDIT_MENU if self.session.mode == "edit" else Step.DAY
-        await self.cog.wizard.send_step(interaction, self.session, target)
+        await self.wizard.send_step(interaction, self.session, target)
 
     def embed(self) -> discord.Embed:
         mn, mx = _allowed_party_range(self.session.category or "")

@@ -4,19 +4,19 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .games.bdo.helpers import _boss_name, _sum_runs
-from .games.bdo.settings import AKVK_NORMAL, AKVK_SCHWER, BOSSES
-from .session import Step, WizardSession
-from .settings import MUHKUH_EMOJI
-from .wizard_base import WizardBaseView, build_back_button
+from ....settings import MUHKUH_EMOJI
+from ..helpers import _boss_name, _sum_runs
+from ..session import Step, WizardSession
+from ..settings import AKVK_NORMAL, AKVK_SCHWER, BOSSES
+from .base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from . import Wizard
 
 
 class DifficultyView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession):
+        super().__init__(wizard, session)
 
         self.normal_btn = discord.ui.Button(
             label="Normal", style=discord.ButtonStyle.primary, row=0
@@ -50,24 +50,14 @@ class DifficultyView(WizardBaseView):
         )
 
     async def _pick_normal(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
         self.session.difficulty = "normal"
-        await self.cog.wizard.goto_next(interaction, self.session, Step.DIFFICULTY)
+        await self.wizard.goto_next(interaction, self.session, Step.DIFFICULTY)
 
     async def _pick_schwer(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
         self.session.difficulty = "schwer"
-        await self.cog.wizard.goto_next(interaction, self.session, Step.DIFFICULTY)
+        await self.wizard.goto_next(interaction, self.session, Step.DIFFICULTY)
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if not self.session.difficulty:
             await self.cog._ephemeral_notice(
                 interaction,
@@ -76,7 +66,7 @@ class DifficultyView(WizardBaseView):
             )
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.DIFFICULTY)
+        await self.wizard.goto_next(interaction, self.session, Step.DIFFICULTY)
 
     def embed(self) -> discord.Embed:
         return discord.Embed(
@@ -90,8 +80,8 @@ class DifficultyView(WizardBaseView):
 
 
 class BossSelectView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession):
+        super().__init__(wizard, session)
 
         self._boss_buttons: dict[str, discord.ui.Button] = {}
 
@@ -124,10 +114,6 @@ class BossSelectView(WizardBaseView):
 
     def _make_toggle_boss(self, key: str):
         async def _cb(interaction: discord.Interaction):
-            if interaction.user.id != self.session.user_id:
-                await interaction.response.defer()
-                return
-
             if key in self.session.boss_runs:
                 del self.session.boss_runs[key]
             else:
@@ -144,10 +130,6 @@ class BossSelectView(WizardBaseView):
         return _cb
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if not self.session.boss_runs:
             await self.cog._ephemeral_notice(
                 interaction, "Bitte wähle mindestens 1 Boss.", ephemeral=True
@@ -158,18 +140,14 @@ class BossSelectView(WizardBaseView):
         has_double = any(v >= 2 for v in self.session.boss_runs.values())
 
         if self.session.mode == "edit":
-            if has_double:
-                await self.cog.wizard.send_double_run(interaction, self.session)
+            if total >= 5 and not has_double:
+                await self.wizard.edits.apply(interaction, self.session, Step.BOSSES)
                 return
 
-            if total >= 5:
-                await self.cog.edits.apply(interaction, self.session, Step.BOSSES)
-                return
-
-            await self.cog.wizard.send_double_run(interaction, self.session)
+            await self.wizard.send_step(interaction, self.session, Step.DOUBLE)
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.BOSSES)
+        await self.wizard.goto_next(interaction, self.session, Step.BOSSES)
 
     def embed(self) -> discord.Embed:
         diff = "Schwer" if self.session.difficulty == "schwer" else "Normal"
@@ -189,8 +167,8 @@ class BossSelectView(WizardBaseView):
 
 
 class DoubleRunView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession):
+        super().__init__(wizard, session)
 
         self._dr_buttons: dict[str, discord.ui.Button] = {}
 
@@ -230,10 +208,6 @@ class DoubleRunView(WizardBaseView):
 
     def _make_toggle_double(self, key: str):
         async def _cb(interaction: discord.Interaction):
-            if interaction.user.id != self.session.user_id:
-                await interaction.response.defer()
-                return
-
             current = self.session.boss_runs.get(key, 1)
             if current >= 2:
                 self.session.boss_runs[key] = 1
@@ -253,15 +227,11 @@ class DoubleRunView(WizardBaseView):
         return _cb
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if self.session.mode == "edit":
-            await self.cog.edits.apply(interaction, self.session, Step.BOSSES)
+            await self.wizard.edits.apply(interaction, self.session, Step.BOSSES)
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.DOUBLE)
+        await self.wizard.goto_next(interaction, self.session, Step.DOUBLE)
 
     def embed(self) -> discord.Embed:
         diff = "Schwer" if self.session.difficulty == "schwer" else "Normal"

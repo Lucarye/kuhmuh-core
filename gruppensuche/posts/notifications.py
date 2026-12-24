@@ -7,12 +7,11 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .core import log
-from .core.roster import _reservist_ids
-from .core.timing import _fmt_number, _format_day, _format_remaining, _now_local, due_action
-from .games.bdo.helpers import _category_emoji
-from .games.bdo.rendering import change_label
-from .settings import (
+from ..core import log
+from ..core.roster import _reservist_ids, _volunteer_ids
+from ..core.timing import _fmt_number, _format_day, _format_remaining, _now_local, due_action
+from ..games import game_for
+from ..settings import (
     FEATURE_DM_REMINDERS,
     GUILD_ID,
     MUHKUH_EMOJI,
@@ -21,7 +20,7 @@ from .settings import (
 )
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from ..base import SearchCog
 
 
 class Notifications:
@@ -137,9 +136,10 @@ class Notifications:
 
         jump = self.build_jump(guild, data)
 
-        cat_emoji = _category_emoji(data)
-
-        change_type = change_label(data)
+        game = game_for(data)
+        if game is None:
+            return
+        cat_emoji, change_type = game.rules.change_title(data)
 
         lines: list[str] = []
         CHANGE_EMOJIS = {
@@ -147,11 +147,8 @@ class Notifications:
             "Startzeit": "⏰",
             "Geplante Dauer": "⌛",
             "Max. Teilnehmer": "👥",
-            "Gewünschte AP": "⚔️",
-            "Host AP": "💪",
             "Notiz": "📝",
-            "Run": "🏛️",
-            "Menge": "📜",
+            **game.rules.change_icons,
         }
         for obj in pending.values():
             if not isinstance(obj, dict):
@@ -323,7 +320,11 @@ class Notifications:
         now = _now_local()
         for key, post in searches.items():
             try:
-                if not isinstance(post, dict) or not due_action(post, now):
+                if (
+                    not isinstance(post, dict)
+                    or game_for(post) is None
+                    or not due_action(post, now)
+                ):
                     continue
                 mid = int(key)
                 async with self.cog._lock_for(mid):
@@ -359,6 +360,12 @@ class Notifications:
                     interaction, "Diese Suche ist geschlossen oder nicht mehr vorhanden."
                 )
                 return
+            game = game_for(data)
+            if game is None or not game.rules.allow_ping:
+                await self.cog._ephemeral_notice(
+                    interaction, "Freie Suchen haben keine Ping-Funktion."
+                )
+                return
             if not self.cog.can_manage(interaction, data):
                 await self.cog._ephemeral_notice(
                     interaction, "Das darf nur der Ersteller (oder Admin/Offizier)."
@@ -378,7 +385,7 @@ class Notifications:
                 free = max(0, int(data.get("max_players", 2)) - len(participants))
                 text = f"<@&{role.id}> | {day} | Start: {start} | Frei: {free}\n{jump}"
             else:
-                ids = participants if kind == "participants" else _reservist_ids(data)
+                ids = participants if kind == "participants" else _volunteer_ids(data)
                 if not ids:
                     await self.cog._ephemeral_notice(
                         interaction, "ℹ️ Aktuell ist niemand auf dieser Liste eingetragen."

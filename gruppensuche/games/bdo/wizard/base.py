@@ -4,11 +4,12 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .session import Step, WizardSession
-from .settings import WIZARD_TIMEOUT_SECONDS
+from ....settings import WIZARD_TIMEOUT_SECONDS
+from ...menu import SessionView
+from ..session import Step, WizardSession
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from . import Wizard
 
 
 def build_back_button(
@@ -27,13 +28,9 @@ def build_back_button(
     )
 
     async def _cb(interaction: discord.Interaction):
-        if interaction.user.id != view.session.user_id:
-            await interaction.response.defer()
-            return
-
         resolved_target = Step.EDIT_MENU if view.session.mode == "edit" else target
         try:
-            await view.cog.wizard.send_step(interaction, view.session, resolved_target)
+            await view.wizard.send_step(interaction, view.session, resolved_target)
         except Exception as exc:
             view.cog._log(
                 "error",
@@ -54,10 +51,9 @@ def build_back_button(
     return btn
 
 
-class WizardBaseView(discord.ui.View):
+class WizardBaseView(SessionView[WizardSession]):
     def __init__(
-        self, cog: SearchCog, session: WizardSession, timeout_seconds: int = WIZARD_TIMEOUT_SECONDS
+        self, wizard: Wizard, session: WizardSession, timeout_seconds: int = WIZARD_TIMEOUT_SECONDS
     ):
-        super().__init__(timeout=timeout_seconds)
-        self.cog = cog
-        self.session = session
+        super().__init__(wizard.cog, session, timeout_seconds)
+        self.wizard = wizard

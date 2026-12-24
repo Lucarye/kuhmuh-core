@@ -5,18 +5,19 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from ...core.access import _is_admin_only, _member_from_interaction
+from ...core.roster import fill_vacancies
+from ...core.timing import _format_day, _now_local
+from .altar import _fmt_altar_stage
 from .categories import _allowed_party_range
-from .core.access import _is_admin_only, _member_from_interaction
-from .core.timing import _format_day, _now_local
-from .edit_menu import EditMenuView
-from .games.bdo.altar import _fmt_altar_stage
-from .games.bdo.helpers import _boss_name, _normalize_atoraxxion_runs
-from .games.bdo.settings import ATORAXXION_DUNGEONS
-from .modals import open_ap_form
+from .helpers import _boss_name, _normalize_atoraxxion_runs
 from .session import Step, WizardSession
+from .settings import ATORAXXION_DUNGEONS, MEMBER_FIELDS
+from .wizard.edit_menu import EditMenuView
+from .wizard.modals import open_ap_form
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from .wizard import Wizard
 
 
 def _bosses(runs: dict) -> str:
@@ -68,6 +69,7 @@ def apply_changes(data: dict, session: WizardSession, step: str, *, allow_one: b
         if size < len(data.get("participants") or []):
             raise ValueError("Die Gruppe darf nicht kleiner als die aktuelle Teilnehmerzahl sein.")
         change("max_players", size, "Max. Teilnehmer")
+        fill_vacancies(data, MEMBER_FIELDS)
     elif step == Step.DETAILS:
         if category == "pilafe":
             change("scroll_amount", session.scroll_amount, "Menge")
@@ -120,8 +122,9 @@ def apply_changes(data: dict, session: WizardSession, step: str, *, allow_one: b
 
 
 class Edits:
-    def __init__(self, cog: SearchCog):
-        self.cog = cog
+    def __init__(self, wizard: Wizard):
+        self.wizard = wizard
+        self.cog = wizard.cog
 
     async def open_owner_edit_menu(
         self, interaction: discord.Interaction, message_id: int, data: dict
@@ -162,9 +165,9 @@ class Edits:
             else None,
         )
 
-        self.cog.wizard.remember_wizard_interaction(session, interaction)
+        self.wizard.remember_wizard_interaction(session, interaction)
 
-        view = EditMenuView(self.cog, session, data)
+        view = EditMenuView(self.wizard, session, data)
         embed = view.embed()
 
         if interaction.response.is_done():
@@ -207,7 +210,7 @@ class Edits:
             return
 
         session.current_step = Step.EDIT_MENU
-        view = EditMenuView(self.cog, session, data)
+        view = EditMenuView(self.wizard, session, data)
         msg = getattr(interaction, "message", None)
         if msg is None:
             try:

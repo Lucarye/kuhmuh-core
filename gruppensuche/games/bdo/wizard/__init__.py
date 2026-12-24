@@ -4,25 +4,28 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .categories import _default_req_for
-from .core.access import _is_admin_only
-from .games.bdo.helpers import _sum_runs
-from .games.bdo.settings import ACTIVE_SPOTS, ENABLED_CATEGORIES
+from ....core.access import _is_admin_only
+from ...menu import return_to_games
+from ..categories import _default_req_for
+from ..edits import Edits
+from ..helpers import _sum_runs
+from ..session import Step, WizardSession
+from ..settings import ACTIVE_SPOTS, ENABLED_CATEGORIES
+from .bosses import BossSelectView, DifficultyView, DoubleRunView
+from .dungeons import AltarStepView, AtoraxxionRunView
 from .modals import DetailsModal, open_modal
-from .session import Step, WizardSession
-from .wizard_bosses import BossSelectView, DifficultyView, DoubleRunView
-from .wizard_dungeons import AltarStepView, AtoraxxionRunView
-from .wizard_party import PartySizeView
-from .wizard_spots import OlunTierView, SpotSelectView
-from .wizard_start import DaySelectView, StartView
+from .party import PartySizeView
+from .spots import OlunTierView, SpotSelectView
+from .start import DaySelectView, StartView
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from ....base import SearchCog
 
 
 class Wizard:
     def __init__(self, cog: SearchCog):
         self.cog = cog
+        self.edits = Edits(self)
 
     def remember_wizard_interaction(
         self, session: WizardSession, interaction: discord.Interaction
@@ -39,25 +42,43 @@ class Wizard:
     async def send_step(self, interaction: discord.Interaction, session: WizardSession, step: str):
         session.current_step = step
         self.remember_wizard_interaction(session, interaction)
-        renderers = {
-            Step.START: self.send_start,
-            Step.DIFFICULTY: self.send_difficulty,
-            Step.BOSSES: self.send_boss_select,
-            Step.DOUBLE: self.send_double_run,
-            Step.SPOT: self.send_spot_select,
-            Step.DAY: self.send_day_selection,
-            Step.PARTY: self.send_party_size,
-            Step.ALTAR_STEP: self.send_altar_steps,
-            Step.DETAILS: self.send_final_form,
-            Step.OLUN_TIER: self.send_olun_tier,
-            Step.EDIT_MENU: self.cog.edits.send_edit_menu,
-            Step.ATORAXXION_RUNS: self.send_atoraxxion_runs,
-        }
-        render = renderers.get(step)
-        if render is None:
-            await self.cog._ephemeral_notice(interaction, "❌ Unbekannter Schritt.")
+        if step == Step.GAME:
+            await return_to_games(self.cog, interaction, session)
             return
-        await render(interaction, session)
+        if step == Step.EDIT_MENU:
+            await self.edits.send_edit_menu(interaction, session)
+            return
+        if step == Step.DETAILS:
+            await self.send_final_form(interaction, session)
+            return
+        if step == Step.SPOT and len(ACTIVE_SPOTS) == 1 and session.mode == "create":
+            session.spot_key = ACTIVE_SPOTS[0]
+            await self.goto_next(interaction, session, Step.SPOT)
+            return
+
+        if step == Step.PARTY:
+            member = interaction.user
+            allow_one = isinstance(member, discord.Member) and _is_admin_only(member)
+            view = PartySizeView(self, session, current=session.max_players, allow_one=allow_one)
+        elif step == Step.ATORAXXION_RUNS:
+            target = Step.EDIT_MENU if session.mode == "edit" else Step.START
+            view = AtoraxxionRunView(self, session, back_target=target)
+        else:
+            view_type = {
+                Step.START: StartView,
+                Step.DIFFICULTY: DifficultyView,
+                Step.BOSSES: BossSelectView,
+                Step.DOUBLE: DoubleRunView,
+                Step.SPOT: SpotSelectView,
+                Step.DAY: DaySelectView,
+                Step.ALTAR_STEP: AltarStepView,
+                Step.OLUN_TIER: OlunTierView,
+            }.get(step)
+            if view_type is None:
+                await self.cog._ephemeral_notice(interaction, "❌ Unbekannter Schritt.")
+                return
+            view = view_type(self, session)
+        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
 
     def resolve_back_target_for_day(self, session: WizardSession) -> str:
         """
@@ -133,55 +154,6 @@ class Wizard:
         next_step = self.resolve_next_step(session, current_step)
         await self.send_step(interaction, session, next_step)
 
-    async def send_start(self, interaction: discord.Interaction, session: WizardSession):
-        view = StartView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_day_selection(self, interaction: discord.Interaction, session: WizardSession):
-        view = DaySelectView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_difficulty(self, interaction: discord.Interaction, session: WizardSession):
-        view = DifficultyView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_boss_select(self, interaction: discord.Interaction, session: WizardSession):
-        view = BossSelectView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_double_run(self, interaction: discord.Interaction, session: WizardSession):
-        view = DoubleRunView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_spot_select(self, interaction: discord.Interaction, session: WizardSession):
-        if len(ACTIVE_SPOTS) == 1 and session.mode == "create":
-            session.spot_key = ACTIVE_SPOTS[0]
-            await self.goto_next(interaction, session, Step.SPOT)
-            return
-
-        view = SpotSelectView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_party_size(self, interaction: discord.Interaction, session: WizardSession):
-        member = interaction.user if isinstance(interaction.user, discord.Member) else None
-        allow_one = bool(member and _is_admin_only(member))
-
-        view = PartySizeView(self.cog, session, current=session.max_players, allow_one=allow_one)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_altar_steps(self, interaction: discord.Interaction, session: WizardSession):
-        view = AltarStepView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
-    async def send_atoraxxion_runs(
-        self,
-        interaction: discord.Interaction,
-        session: WizardSession,
-        back_target: str = Step.START,
-    ):
-        view = AtoraxxionRunView(self.cog, session, back_target=back_target)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
-
     async def send_final_form(self, interaction: discord.Interaction, session: WizardSession):
         defaults = {
             "own_ap": session.own_ap,
@@ -200,8 +172,4 @@ class Wizard:
             ),
         }
 
-        await open_modal(interaction, DetailsModal(self.cog, session, defaults=defaults))
-
-    async def send_olun_tier(self, interaction: discord.Interaction, session: WizardSession):
-        view = OlunTierView(self.cog, session)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
+        await open_modal(interaction, DetailsModal(self, session, defaults=defaults))

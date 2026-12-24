@@ -4,31 +4,16 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .categories import _allowed_party_range
-from .core import log
-from .core.access import _is_admin_only
-from .core.timing import _now_local
-from .games.bdo.helpers import _spot_name, _sync_easter_egg_text
-from .games.bdo.settings import (
-    ACTIVE_SPOTS,
-    ENABLED_CATEGORIES,
-    ROLE_ALTAR_ID,
-    ROLE_ATORAXXION_ID,
-    ROLE_NORMAL_ID,
-    ROLE_OLUN_DEHKIA1_ID,
-    ROLE_OLUN_DEHKIA2_ID,
-    ROLE_OLUN_NORMAL_ID,
-    ROLE_PILAFE_ID,
-    ROLE_SCHWER_ID,
-    SPOT_PING_ROLE,
-)
-from .post_views import ClosedPostView, PublicPostView
+from ..core import log
+from ..core.timing import _now_local
+from ..games import game_for
+from ..games.template import CreationSession
+from ..settings import GUILD_ID
 from .rendering import build_public_embed
-from .session import WizardSession
-from .settings import FEATURE_POST_IN_CURRENT_CHANNEL, GUILD_ID, TEST_CHANNEL_ID, TEST_ROLE_ID
+from .views import ClosedPostView
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from ..base import SearchCog
 
 
 class Posts:
@@ -46,6 +31,8 @@ class Posts:
         for mid_str, post in data.items():
             if not isinstance(post, dict) or not str(mid_str).isdecimal():
                 log.warning("Ungültige Suchreferenz %r übersprungen", mid_str)
+                continue
+            if game_for(post) is None:
                 continue
             mid = int(mid_str)
             notify = post.get("edit_notify")
@@ -162,50 +149,15 @@ class Posts:
         self.cog._track_view(mid, view)
 
     def make_view(self, mid: int, data: dict) -> discord.ui.View:
+        game = game_for(data)
+        if game is None:
+            raise LookupError("Das Spiel für diesen Post ist nicht verfügbar.")
         if data.get("is_closed"):
-            return ClosedPostView(self.cog, mid)
-        view = PublicPostView(self.cog, mid, category=data.get("category"))
-        self.apply_dynamic_button_labels(view, data)
-        return view
+            return ClosedPostView(self.cog, mid, allow_delete=game.rules.delete_when_closed)
+        return game.rules.view(self.cog, mid, data)
 
-    def apply_dynamic_button_labels(self, view: discord.ui.View, data: dict):
-        label = "Rollen-Ping"
-        cat = str(data.get("category", "")).lower()
-
-        if cat == "muhhelfer":
-            diff = str(data.get("difficulty", "normal")).lower()
-            label = f"Rollen-Ping ({'Schwer' if diff == 'schwer' else 'Normal'})"
-
-        elif cat == "spots":
-            spot = str(data.get("spot_key", "")).lower()
-            if spot == "olun":
-                tier = str(data.get("olun_tier", "normal")).lower()
-                tier_label = {"normal": "Normal", "dehkia1": "Dehkia1", "dehkia2": "Dehkia2"}.get(
-                    tier, tier
-                )
-                label = f"Rollen-Ping (Olun {tier_label})"
-            else:
-                label = f"Rollen-Ping ({_spot_name(spot)})" if spot else "Rollen-Ping"
-
-        elif cat == "pilafe":
-            label = "Rollen-Ping (Pila Fe)"
-
-        elif cat == "atoraxxion":
-            label = "Rollen-Ping (Atoraxxion)"
-
-        elif cat == "altar":
-            label = "Rollen-Ping (Altar)"
-
-        for item in view.children:
-            if isinstance(item, discord.ui.Button) and (item.custom_id or "").startswith(
-                "gst:pingtype:"
-            ):
-                item.label = label
-                item.emoji = "🔔"
-                break
-
-    async def create_public_post_from_session(
-        self, interaction: discord.Interaction, session: WizardSession
+    async def create(
+        self, interaction: discord.Interaction, session: CreationSession, *, draft: dict
     ):
         guild = interaction.guild
         if (
@@ -218,134 +170,61 @@ class Posts:
             await self.cog._ephemeral_notice(interaction, "❌ Ungültige Sitzung.")
             return
 
-        if not interaction.permissions.send_messages:
-            await self.cog._ephemeral_notice(
-                interaction, "❌ Du darfst in diesem Kanal keine Nachricht senden."
-            )
+        if error := self.cog.creation_error(interaction):
+            await self.cog._ephemeral_notice(interaction, error)
+            return
+        channel = interaction.channel
+        if not isinstance(channel, discord.TextChannel):
             return
         if session.submitted:
             await self.cog._ephemeral_notice(interaction, "Diese Suche wurde bereits abgeschickt.")
             return
-
-        cat = session.category or ""
-
-        if not ENABLED_CATEGORIES.get(cat) or (
-            cat == "spots" and session.spot_key not in ACTIVE_SPOTS
-        ):
-            await self.cog._ephemeral_notice(
-                interaction, "❌ Diese Kategorie oder dieser Spot ist nicht verfügbar."
-            )
-            return
-
-        channel: discord.TextChannel | None = None
-
-        if FEATURE_POST_IN_CURRENT_CHANNEL:
-            if isinstance(interaction.channel, discord.TextChannel):
-                channel = interaction.channel
-        else:
-            ch = guild.get_channel(TEST_CHANNEL_ID)
-            if isinstance(ch, discord.TextChannel):
-                channel = ch
-
-        if channel is None:
-            await self.cog._ephemeral_notice(
-                interaction,
-                "Ich konnte keinen Ziel-Textchannel bestimmen (kein Zugriff / falscher Channel-Typ).",
-            )
-            return
-
-        day_iso = session.day_date_iso or _now_local().date().isoformat()
-        max_players = session.max_players or 0
-        low, high = _allowed_party_range(cat)
-        if not (1 if _is_admin_only(interaction.user) else low) <= max_players <= high:
-            await self.cog._ephemeral_notice(interaction, "❌ Ungültige Teilnehmerzahl.")
-            return
-        owner_id = interaction.user.id
-
-        if session.category == "muhhelfer":
-            ping_role_id = ROLE_SCHWER_ID if session.difficulty == "schwer" else ROLE_NORMAL_ID
-
-        elif session.category == "spots":
-            if (session.spot_key or "") == "olun":
-                tier = (session.olun_tier or "").lower()
-                if tier == "dehkia1":
-                    ping_role_id = ROLE_OLUN_DEHKIA1_ID
-                elif tier == "dehkia2":
-                    ping_role_id = ROLE_OLUN_DEHKIA2_ID
-                else:
-                    ping_role_id = ROLE_OLUN_NORMAL_ID
-            else:
-                ping_role_id = SPOT_PING_ROLE.get(session.spot_key or "", TEST_ROLE_ID)
-
-        elif session.category == "atoraxxion":
-            ping_role_id = ROLE_ATORAXXION_ID
-
-        elif session.category == "altar":
-            ping_role_id = ROLE_ALTAR_ID
-
-        else:
-            ping_role_id = ROLE_PILAFE_ID
-
-        ping_role_id = self.cog.ping_role_override or ping_role_id
-        data: dict = {
-            "guild_id": guild.id,
-            "channel_id": channel.id,
-            "message_id": 0,
-            "owner_id": owner_id,
-            "auto_closed_at": 0,
-            "category": session.category,
-            "day_date_iso": day_iso,
-            "max_players": max_players,
-            "participants": [owner_id],
-            "reservists": [],
-            "is_closed": False,
-            "ping_role_id": ping_role_id,
-            "created_at": int(_now_local().timestamp()),
-            "updated_at": int(_now_local().timestamp()),
-            "ping_cd": {},
-            "duration_text": session.duration_text,
-            "start_text": session.start_text,
-            "req_text": session.req_text,
-            "notes": session.notes,
-            "owner_ap": session.own_ap,
-            "participant_ap": {str(owner_id): session.own_ap or ""},
-            "reservist_ap": {},
-            "participant_altar_stage": {str(owner_id): session.altar_cleared_step}
-            if session.category == "altar" and session.altar_cleared_step is not None
-            else {},
-            "reservist_altar_stage": {},
-            "atoraxxion_runs": list(session.atoraxxion_runs or []),
-            "altar_cleared_step": session.altar_cleared_step,
-            "altar_target_step": session.altar_target_step,
-        }
-        _sync_easter_egg_text(data, owner_id, session.own_ap)
-
-        if session.category == "muhhelfer":
-            data["difficulty"] = session.difficulty or "normal"
-            data["boss_runs"] = dict(session.boss_runs)
-        if session.category == "spots":
-            data["spot_key"] = session.spot_key
-            if (session.spot_key or "") == "olun":
-                data["olun_tier"] = session.olun_tier or "normal"
-
-        if session.category == "pilafe":
-            data["scroll_amount"] = session.scroll_amount
-
-        embed = build_public_embed(guild, data)
-
-        content = f"<@&{ping_role_id}>"
-        allowed = discord.AllowedMentions(
-            roles=[discord.Object(id=ping_role_id)], users=False, everyone=False
-        )
-
-        # Noch vor dem ersten await reservieren, damit zwei Formulare keinen doppelten Ping auslösen.
+        # Zwei gleichzeitig abgeschickte Formulare dürfen keinen doppelten Post auslösen.
         session.submitted = True
+        if await self._publish(interaction, guild, channel, draft, session) is None:
+            return
+        if session.wizard_interaction:
+            try:
+                await session.wizard_interaction.edit_original_response(
+                    content="✅ Gruppensuche erstellt.", embed=None, view=None
+                )
+            except discord.HTTPException:
+                log.warning("Wizard konnte nach erfolgreicher Erstellung nicht geschlossen werden.")
+
+    async def _publish(
+        self,
+        interaction: discord.Interaction,
+        guild: discord.Guild,
+        channel: discord.TextChannel,
+        data: dict,
+        session: CreationSession,
+    ) -> discord.Message | None:
+        """Speichert beide Sucharten unter der ID des öffentlichen Posts."""
+        now = int(_now_local().timestamp())
+        data.update(
+            guild_id=guild.id,
+            channel_id=channel.id,
+            owner_id=interaction.user.id,
+            message_id=0,
+            reservists=[],
+            auto_queue=[],
+            is_closed=False,
+            auto_closed_at=0,
+            created_at=now,
+            updated_at=now,
+            ping_cd={},
+        )
+        role = data.get("ping_role_id")
+        content = f"<@&{role}>" if role else None
+        allowed = discord.AllowedMentions.none()
+        if role:
+            allowed.roles = [discord.Object(id=role)]
         msg: discord.Message | None = None
 
         try:
             msg = await channel.send(
                 content=content,
-                embed=embed,
+                embed=build_public_embed(guild, data),
                 allowed_mentions=allowed,
             )
             data["message_id"] = msg.id
@@ -356,8 +235,8 @@ class Posts:
                 message_id=msg.id,
                 guild_id=guild.id,
                 channel_id=channel.id,
-                owner_id=owner_id,
-                category=session.category,
+                owner_id=interaction.user.id,
+                category=data["category"],
             )
 
             async with self.cog.config.guild(guild).searches() as searches:
@@ -411,15 +290,7 @@ class Posts:
 
         self.cog._dispatch_dashboard_update(guild.id)
 
-        try:
-            if session.wizard_interaction:
-                await session.wizard_interaction.edit_original_response(
-                    content="✅ Gruppensuche erstellt.",
-                    embed=None,
-                    view=None,
-                )
-        except discord.HTTPException:
-            log.warning("Wizard konnte nach erfolgreicher Erstellung nicht geschlossen werden.")
+        return msg
 
     async def set_closed(
         self, interaction: discord.Interaction, message_id: int, *, closed: bool

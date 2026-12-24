@@ -60,7 +60,11 @@ assert module.GruppensucheTest.__cog_name__=='GruppensucheTest'
             test = GruppensucheTest(MagicMock())
         test._get_search = AsyncMock(
             return_value=dict(
-                owner_id=10, channel_id=30, ping_role_id=123, day_date_iso="2026-12-24"
+                category="pilafe",
+                owner_id=10,
+                channel_id=30,
+                ping_role_id=123,
+                day_date_iso="2026-12-24",
             )
         )
         test._save_search = AsyncMock()

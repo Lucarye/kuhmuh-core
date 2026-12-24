@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import discord
+from ..template import CreationSession
 
 
 class Step:
+    GAME = "game"
     START = "start"
     DIFFICULTY = "difficulty"
     BOSSES = "bosses"
@@ -21,13 +22,9 @@ class Step:
 
 
 @dataclass
-class WizardSession:
-    user_id: int
-    guild_id: int
+class WizardSession(CreationSession):
     mode: str = "create"  # "create" | "edit"
     edit_message_id: int | None = None
-    wizard_interaction: discord.Interaction | None = None
-    submitted: bool = False
     current_step: str | None = None
 
     category: str | None = None

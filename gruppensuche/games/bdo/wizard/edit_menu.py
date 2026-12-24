@@ -4,20 +4,18 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .categories import _default_req_for
-from .core.access import _is_admin_only
+from ..categories import _default_req_for
+from ..session import Step, WizardSession
+from .base import WizardBaseView
 from .modals import DetailsModal, open_ap_form, open_modal
-from .session import Step, WizardSession
-from .wizard_base import WizardBaseView
-from .wizard_party import PartySizeView
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from . import Wizard
 
 
 class EditMenuView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession, post_data: dict):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession, post_data: dict):
+        super().__init__(wizard, session)
         self.post_data = post_data
 
         tag_btn = discord.ui.Button(label="Tag ändern", style=discord.ButtonStyle.secondary, row=0)
@@ -65,54 +63,25 @@ class EditMenuView(WizardBaseView):
         await open_ap_form(self.cog, interaction, self.post_data, "adjust")
 
     async def _tag(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-        self.cog.wizard.remember_wizard_interaction(self.session, interaction)
-        await self.cog.wizard.send_day_selection(interaction, self.session)
+        await self.wizard.send_step(interaction, self.session, Step.DAY)
 
     async def _size(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
-        self.cog.wizard.remember_wizard_interaction(self.session, interaction)
-
-        current = int(self.post_data.get("max_players", 2))
-
-        member = interaction.user if isinstance(interaction.user, discord.Member) else None
-        allow_one = bool(member and _is_admin_only(member))
-
-        view = PartySizeView(self.cog, self.session, current=current, allow_one=allow_one)
-        await self.cog._edit_or_send_ephemeral(interaction, view.embed(), view)
+        self.session.max_players = int(self.post_data.get("max_players", 2))
+        await self.wizard.send_step(interaction, self.session, Step.PARTY)
 
     async def _details(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
-        self.cog.wizard.remember_wizard_interaction(self.session, interaction)
+        self.wizard.remember_wizard_interaction(self.session, interaction)
 
         defaults = dict(self.post_data)
         defaults["req_default"] = _default_req_for(self.post_data)
 
-        await open_modal(interaction, DetailsModal(self.cog, self.session, defaults=defaults))
+        await open_modal(interaction, DetailsModal(self.wizard, self.session, defaults=defaults))
 
     async def _atoraxxion(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-        self.cog.wizard.remember_wizard_interaction(self.session, interaction)
-        await self.cog.wizard.send_atoraxxion_runs(
-            interaction, self.session, back_target=Step.EDIT_MENU
-        )
+        await self.wizard.send_step(interaction, self.session, Step.ATORAXXION_RUNS)
 
     async def _altar(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-        self.cog.wizard.remember_wizard_interaction(self.session, interaction)
-        await self.cog.wizard.send_altar_steps(interaction, self.session)
+        await self.wizard.send_step(interaction, self.session, Step.ALTAR_STEP)
 
     async def _back(self, interaction: discord.Interaction):
         await interaction.response.edit_message(

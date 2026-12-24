@@ -5,17 +5,20 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .games.bdo.helpers import _fmt_thousands_de, _parse_int_strict
-from .session import Step, WizardSession
+from ..categories import build_draft
+from ..helpers import _fmt_thousands_de, _parse_int_strict
+from ..session import Step, WizardSession
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from ....base import SearchCog
+    from . import Wizard
 
 
 class DetailsModal(discord.ui.Modal):
-    def __init__(self, cog: SearchCog, session: WizardSession, defaults: dict | None = None):
+    def __init__(self, wizard: Wizard, session: WizardSession, defaults: dict | None = None):
         super().__init__(title="Details zur Gruppensuche")
-        self.cog = cog
+        self.wizard = wizard
+        self.cog = wizard.cog
         self.session = session
         self.defaults = defaults or {}
         if session.mode == "create":
@@ -113,7 +116,7 @@ class DetailsModal(discord.ui.Modal):
                 msg,
                 ephemeral=True,
                 view=_ReopenModalView(
-                    lambda: type(self)(self.cog, self.session, defaults=self.defaults)
+                    lambda: type(self)(self.wizard, self.session, defaults=self.defaults)
                 ),
             )
 
@@ -170,10 +173,18 @@ class DetailsModal(discord.ui.Modal):
                 self.session.notes = notes_val
 
         if self.session.mode == "create":
-            await self.cog.posts.create_public_post_from_session(interaction, self.session)
+            if not isinstance(interaction.user, discord.Member):
+                await self.cog._ephemeral_notice(interaction, "❌ Ungültige Sitzung.")
+                return
+            try:
+                draft = build_draft(interaction.user, self.session, self.cog.ping_role_override)
+            except ValueError as exc:
+                await self.cog._ephemeral_notice(interaction, str(exc))
+                return
+            await self.cog.posts.create(interaction, self.session, draft=draft)
             return
 
-        await self.cog.edits.apply(interaction, self.session, Step.DETAILS)
+        await self.wizard.edits.apply(interaction, self.session, Step.DETAILS)
 
 
 class _ReopenModalView(discord.ui.View):
@@ -248,7 +259,11 @@ class APModal(discord.ui.Modal):
             )
             return
         await self.cog.participation.change(
-            interaction, self.message_id, self.action, str(number), int(stage) if stage else None
+            interaction,
+            self.message_id,
+            self.action,
+            ap=str(number),
+            stage=int(stage) if stage else None,
         )
 
 

@@ -5,23 +5,15 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .core.timing import _format_day, _now_local
-from .games.bdo.settings import CHEER_EMOJI, ENABLED_CATEGORIES, PILAFE_EMOJI
-from .session import Step, WizardSession
-from .settings import MUHKUH_EMOJI
-from .wizard_base import WizardBaseView, build_back_button
+from ....core.timing import _format_day, _now_local
+from ....settings import MUHKUH_EMOJI
+from ..categories import CATEGORIES
+from ..session import Step, WizardSession
+from ..settings import ENABLED_CATEGORIES
+from .base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:
-    from .base import SearchCog
-
-
-CATEGORIES = {
-    "muhhelfer": ("Muhhelfer (LoML Bosse)", MUHKUH_EMOJI),
-    "spots": ("Gruppenspots (Mirumok / Gyfin / Olun / Edania)", CHEER_EMOJI),
-    "pilafe": ("Pila Fe Schriftrollen", PILAFE_EMOJI),
-    "altar": ("Altar des Blutes (Tower Defense)", "🩸"),
-    "atoraxxion": ("Atoraxxion (Dungeon)", "🏛️"),
-}
+    from . import Wizard
 
 
 class StartSelect(discord.ui.Select):
@@ -42,10 +34,6 @@ class StartSelect(discord.ui.Select):
         self.host_view = host_view
 
     async def callback(self, interaction: discord.Interaction):
-        if interaction.user.id != self.host_view.session.user_id:
-            await self.host_view.cog._ephemeral_notice(interaction, "Das kannst nur du bedienen.")
-            return
-
         picked = self.values[0]
         session = self.host_view.session
         if session.category != picked:
@@ -55,12 +43,12 @@ class StartSelect(discord.ui.Select):
                 category=picked,
                 wizard_interaction=session.wizard_interaction,
             )
-        await self.host_view.cog.wizard.goto_next(interaction, self.host_view.session, Step.START)
+        await self.host_view.wizard.goto_next(interaction, self.host_view.session, Step.START)
 
 
 class StartView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession):
+        super().__init__(wizard, session)
         self.add_item(StartSelect(self))
 
         if session.category:
@@ -72,19 +60,9 @@ class StartView(WizardBaseView):
             next_btn.callback = self._next
             self.add_item(next_btn)
 
-        cancel_btn = discord.ui.Button(
-            label="Zurück",
-            style=discord.ButtonStyle.secondary,
-            row=1,
-        )
-        cancel_btn.callback = self._cancel
-        self.add_item(cancel_btn)
+        self.add_item(build_back_button("Spielauswahl", Step.GAME, self, row=1))
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if not self.session.category:
             await self.cog._ephemeral_notice(
                 interaction,
@@ -93,19 +71,7 @@ class StartView(WizardBaseView):
             )
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.START)
-
-    async def _cancel(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
-        self.stop()
-        await interaction.response.edit_message(
-            content="Wizard beendet.",
-            embed=None,
-            view=None,
-        )
+        await self.wizard.goto_next(interaction, self.session, Step.START)
 
     def embed(self) -> discord.Embed:
         lines = [
@@ -119,16 +85,16 @@ class StartView(WizardBaseView):
         )
 
         return discord.Embed(
-            title=f"{MUHKUH_EMOJI} Gruppensuche erstellen",
+            title=f"{MUHKUH_EMOJI} Black Desert Online – Vorlage wählen",
             description=desc,
         )
 
 
 class DaySelectView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession):
+        super().__init__(wizard, session)
 
-        self.back_target = cog.wizard.resolve_back_target_for_day(session)
+        self.back_target = wizard.resolve_back_target_for_day(session)
 
         self._add_day_buttons()
 
@@ -185,21 +151,17 @@ class DaySelectView(WizardBaseView):
             )
 
             async def _cb(interaction: discord.Interaction, iso_val=iso):
-                if interaction.user.id != self.session.user_id:
-                    await interaction.response.defer()
-                    return
-
                 self.session.day_date_iso = iso_val
 
                 if self.session.mode == "edit":
                     self._refresh_day_styles()
                     await interaction.response.edit_message(view=self)
-                    await self.cog.edits.apply(interaction, self.session, Step.DAY)
+                    await self.wizard.edits.apply(interaction, self.session, Step.DAY)
                     return
 
                 self._refresh_day_styles()
 
-                await self.cog.wizard.goto_next(interaction, self.session, Step.DAY)
+                await self.wizard.goto_next(interaction, self.session, Step.DAY)
 
             btn.callback = _cb
             self._day_buttons[iso] = btn
@@ -215,10 +177,6 @@ class DaySelectView(WizardBaseView):
             )
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if not self.session.day_date_iso:
             await self.cog._ephemeral_notice(
                 interaction,
@@ -228,7 +186,7 @@ class DaySelectView(WizardBaseView):
             return
 
         if self.session.mode == "edit":
-            await self.cog.edits.apply(interaction, self.session, Step.DAY)
+            await self.wizard.edits.apply(interaction, self.session, Step.DAY)
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.DAY)
+        await self.wizard.goto_next(interaction, self.session, Step.DAY)

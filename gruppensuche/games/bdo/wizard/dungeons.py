@@ -4,19 +4,19 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from .games.bdo.altar import (
+from ....settings import WIZARD_TIMEOUT_SECONDS
+from ..altar import (
     ALTAR_BOSS_BY_STEP,
     ALTAR_REQUIRED_STATS_BY_STEP,
     _build_altar_values_embed,
     _fmt_altar_stage,
 )
-from .games.bdo.settings import ATORAXXION_DUNGEONS
-from .session import Step, WizardSession
-from .settings import WIZARD_TIMEOUT_SECONDS
-from .wizard_base import WizardBaseView, build_back_button
+from ..session import Step, WizardSession
+from ..settings import ATORAXXION_DUNGEONS
+from .base import WizardBaseView, build_back_button
 
 if TYPE_CHECKING:
-    from .base import SearchCog
+    from . import Wizard
 
 
 class AtoraxxionRunView(WizardBaseView):
@@ -27,8 +27,8 @@ class AtoraxxionRunView(WizardBaseView):
     - Wenn alle 4 gewählt -> wie "Kompletter Run" behandeln
     """
 
-    def __init__(self, cog: SearchCog, session: WizardSession, back_target: str):
-        super().__init__(cog, session, timeout_seconds=WIZARD_TIMEOUT_SECONDS)
+    def __init__(self, wizard: Wizard, session: WizardSession, back_target: str):
+        super().__init__(wizard, session, timeout_seconds=WIZARD_TIMEOUT_SECONDS)
 
         self._dungeon_runs = ATORAXXION_DUNGEONS
         self._all_keys = {k for k, _ in self._dungeon_runs}
@@ -102,10 +102,6 @@ class AtoraxxionRunView(WizardBaseView):
 
     def _make_toggle_cb(self, key: str):
         async def _cb(interaction: discord.Interaction):
-            if interaction.user.id != self.session.user_id:
-                await interaction.response.defer()
-                return
-
             chosen = set(self.session.atoraxxion_runs or [])
             chosen = chosen & self._all_keys
 
@@ -125,24 +121,16 @@ class AtoraxxionRunView(WizardBaseView):
         return _cb
 
     async def _pick_full(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         self.session.atoraxxion_runs = list(self._all_keys)
         self._refresh_styles()
 
         if self.session.mode == "edit":
-            await self.cog.edits.apply(interaction, self.session, Step.ATORAXXION_RUNS)
+            await self.wizard.edits.apply(interaction, self.session, Step.ATORAXXION_RUNS)
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.ATORAXXION_RUNS)
+        await self.wizard.goto_next(interaction, self.session, Step.ATORAXXION_RUNS)
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         chosen = set(self.session.atoraxxion_runs or [])
         chosen = chosen & self._all_keys
         if not chosen:
@@ -157,10 +145,10 @@ class AtoraxxionRunView(WizardBaseView):
             self.session.atoraxxion_runs = list(chosen)
 
         if self.session.mode == "edit":
-            await self.cog.edits.apply(interaction, self.session, Step.ATORAXXION_RUNS)
+            await self.wizard.edits.apply(interaction, self.session, Step.ATORAXXION_RUNS)
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.ATORAXXION_RUNS)
+        await self.wizard.goto_next(interaction, self.session, Step.ATORAXXION_RUNS)
 
 
 class AltarStepSelect(discord.ui.Select):
@@ -199,10 +187,6 @@ class AltarStepSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        if interaction.user.id != self.host_view.session.user_id:
-            await self.host_view.cog._ephemeral_notice(interaction, "Das kannst nur du bedienen.")
-            return
-
         picked = int(self.values[0])
 
         if self.which == "cleared":
@@ -210,7 +194,7 @@ class AltarStepSelect(discord.ui.Select):
         else:
             self.host_view.session.altar_target_step = picked
 
-        new_view = AltarStepView(self.host_view.cog, self.host_view.session)
+        new_view = AltarStepView(self.host_view.wizard, self.host_view.session)
         if self.which == "cleared" and self.host_view.session.altar_target_step is None:
             await interaction.response.edit_message(view=new_view)
             return
@@ -218,8 +202,8 @@ class AltarStepSelect(discord.ui.Select):
 
 
 class AltarStepView(WizardBaseView):
-    def __init__(self, cog: SearchCog, session: WizardSession):
-        super().__init__(cog, session)
+    def __init__(self, wizard: Wizard, session: WizardSession):
+        super().__init__(wizard, session)
 
         self.add_item(AltarStepSelect(self, "cleared", session.altar_cleared_step))
         self.add_item(AltarStepSelect(self, "target", session.altar_target_step))
@@ -243,10 +227,6 @@ class AltarStepView(WizardBaseView):
         self.add_item(next_btn)
 
     async def _next(self, interaction: discord.Interaction):
-        if interaction.user.id != self.session.user_id:
-            await interaction.response.defer()
-            return
-
         if self.session.altar_cleared_step is None:
             await self.cog._ephemeral_notice(interaction, "Bitte wähle deine höchste Altar-Stufe.")
             return
@@ -256,10 +236,10 @@ class AltarStepView(WizardBaseView):
             return
 
         if self.session.mode == "edit":
-            await self.cog.edits.apply(interaction, self.session, Step.ALTAR_STEP)
+            await self.wizard.edits.apply(interaction, self.session, Step.ALTAR_STEP)
             return
 
-        await self.cog.wizard.goto_next(interaction, self.session, Step.ALTAR_STEP)
+        await self.wizard.goto_next(interaction, self.session, Step.ALTAR_STEP)
 
     def embed(self) -> discord.Embed:
         cleared = self.session.altar_cleared_step
