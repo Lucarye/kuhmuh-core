@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-import contextlib
+import asyncio
 import logging
 
 import discord
 from discord import app_commands
+from discord.ext.commands import Cog as DiscordCog
 from redbot.core import Config, commands
 
-from .registry import AdminPanelRegistry
+from .registry import AdminAction, AdminPanel, AdminPanelRegistry, panel_for
 from .views.main_menu import AdminHubView, AdminPanelView
 
 GUILD_ID = 1198649628787212458
@@ -22,31 +23,99 @@ DEFAULT_GUILD = {
     "panel_message_id": None,
 }
 
-class AdminHubCog(commands.Cog):
-    """
-    Zentraler Einstiegspunkt fuer administrative Kuhmuh-Module (V2).
 
-    Der Hub selbst enthaelt bewusst keine fachliche Logik. Er zeigt ein
-    dauerhaftes Panel mit den registrierten Admin-Modulen und delegiert
-    jede Aktion an das jeweils zustaendige, spaeter migrierte Modul.
-    """
+class AdminHubCog(commands.Cog):
+    """Zeigt explizit freigegebene Module und delegiert Aktionen an die Cogs."""
 
     def __init__(self, bot) -> None:
         self.bot = bot
         self.config = Config.get_conf(self, identifier=0x4B55484D41444D31, force_registration=True)
         self.config.register_guild(**DEFAULT_GUILD)
         self.registry = AdminPanelRegistry()
-        self._startup_task = self.bot.loop.create_task(self._startup_register_view())
+        self._providers: dict[str, DiscordCog] = {}
+        self._changed = asyncio.Event()
+        self._post_lock = asyncio.Lock()
+        self._task: asyncio.Task | None = None
+        self._view: AdminHubView | None = None
+        self._closed = False
 
-    async def _startup_register_view(self) -> None:
+    async def cog_load(self) -> None:
+        self._changed.set()
+        self._task = asyncio.create_task(self._refresh_loop())
+
+    async def cog_unload(self) -> None:
+        self._closed = True
+        if self._task:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+        if self._view:
+            self._view.stop()
+
+    def register_panel(self, panel: AdminPanel) -> None:
+        if self.registry.get(panel.key) != panel:
+            self.registry.register(panel)
+            self._changed.set()
+
+    def register_cog(self, cog: DiscordCog) -> None:
+        if panel := panel_for(cog):
+            self._providers[panel.key] = cog
+            self.register_panel(panel)
+
+    @commands.Cog.listener()
+    async def on_cog_add(self, cog: DiscordCog) -> None:
+        if self.bot.get_cog(cog.qualified_name) is cog:
+            self.register_cog(cog)
+
+    @commands.Cog.listener()
+    async def on_cog_remove(self, cog: DiscordCog) -> None:
+        # Bei einem Reload darf ein spätes Ereignis die neue Instanz nicht entfernen.
+        for key, provider in self._providers.items():
+            if provider is cog:
+                del self._providers[key]
+                self.registry.unregister(key)
+                self._changed.set()
+                return
+
+    async def _refresh_loop(self) -> None:
         await self.bot.wait_until_red_ready()
         await self.bot.wait_until_ready()
-        with contextlib.suppress(Exception):
-            self.bot.add_view(AdminHubView(self))
+        while True:
+            await self._changed.wait()
+            self._changed.clear()
+            try:
+                async with self._post_lock:
+                    guild = self.bot.get_guild(GUILD_ID)
+                    if guild is None:
+                        continue
+                    message = await self._stored_message(guild)
+                    if message is None:
+                        continue
+                    view = AdminHubView(self)
+                    await message.edit(embed=self.build_main_embed(), view=view)
+                    self._bind_view(view, message.id)
+            except Exception:
+                log.exception("Gespeichertes Admin-Panel konnte nicht aktualisiert werden")
 
-    def register_panel(self, panel) -> None:
-        """Registriert ein ausdrücklich freigegebenes Admin-Panel."""
-        self.registry.register(panel)
+    def _bind_view(self, view: AdminHubView, message_id: int) -> None:
+        if self._view:
+            self._view.stop()
+        self._view = view
+        self.bot.add_view(view, message_id=message_id)
+
+    async def _stored_message(self, guild: discord.Guild) -> discord.Message | None:
+        settings = await self.config.guild(guild).all()
+        channel_id = settings["panel_channel_id"]
+        message_id = settings["panel_message_id"]
+        if not channel_id or not message_id:
+            return None
+        channel = guild.get_channel(int(channel_id))
+        if not isinstance(channel, discord.TextChannel):
+            log.warning("Admin-Kanal %s nicht verfügbar", channel_id)
+            return None
+        try:
+            return await channel.fetch_message(int(message_id))
+        except discord.NotFound:
+            return None
 
     def build_panel_view(self, key: str) -> AdminPanelView | None:
         panel = self.registry.get(key)
@@ -54,13 +123,41 @@ class AdminHubCog(commands.Cog):
             return None
         return AdminPanelView(self, panel)
 
-    def cog_unload(self) -> None:
-        if self._startup_task and not self._startup_task.done():
-            self._startup_task.cancel()
+    async def check_access(
+        self,
+        interaction: discord.Interaction,
+        panel: AdminPanel | None = None,
+        action: AdminAction | None = None,
+    ) -> bool:
+        provider = self._providers.get(panel.key) if panel else None
+        if (
+            self._closed
+            or (panel and self.registry.get(panel.key) is not panel)
+            or (provider and self.bot.get_cog(provider.qualified_name) is not provider)
+        ):
+            await interaction.response.send_message(
+                "⚠️ Dieses Modul wurde neu geladen oder entfernt. Bitte öffne das Hauptmenü erneut.",
+                ephemeral=True,
+            )
+            return False
 
-    # -------------------------
-    # Berechtigungen
-    # -------------------------
+        allowed = (
+            interaction.guild_id == GUILD_ID
+            and isinstance(interaction.user, discord.Member)
+            and self.is_authorized(interaction.user)
+            and not await self.bot.cog_disabled_in_guild(self, interaction.guild)
+        )
+        if allowed and provider:
+            allowed = not await self.bot.cog_disabled_in_guild(provider, interaction.guild)
+        for item in (panel, action):
+            if allowed and item and item.required_check:
+                allowed = await discord.utils.maybe_coroutine(item.required_check, interaction)
+        if not allowed:
+            await interaction.response.send_message(
+                "❌ Dafür fehlen dir die erforderlichen Berechtigungen.", ephemeral=True
+            )
+        return allowed
+
     def is_authorized(self, user: discord.abc.User) -> bool:
         if user.id == OWNER_ID:
             return True
@@ -72,8 +169,8 @@ class AdminHubCog(commands.Cog):
     # -------------------------
     def build_main_embed(self) -> discord.Embed:
         embed = discord.Embed(
-            title="Kuhmuh Admin-Hub",
-            description="Zentrale Steuerung fuer administrative Kuhmuh-Module.",
+            title="KuhMuh Admin-Hub",
+            description="Öffne ein Modul. Die Detailseite und Ergebnisse siehst nur du.",
             color=discord.Color.blurple(),
         )
 
@@ -88,68 +185,58 @@ class AdminHubCog(commands.Cog):
             lines = [f"**{panel.label}** – {panel.description}" for panel in panels]
             embed.add_field(name="Module", value="\n".join(lines), inline=False)
 
-        embed.set_footer(text="Kuhmuh Admin-Hub · V2")
+        embed.set_footer(text="KuhMuh Admin-Hub · V2")
         return embed
 
     # -------------------------
     # Slash Command
     # -------------------------
     @app_commands.guilds(discord.Object(id=GUILD_ID))
-    @app_commands.command(name="admin", description="Postet das Kuhmuh Admin-Panel in diesen Kanal.")
+    @app_commands.command(
+        name="admin", description="Postet das Kuhmuh Admin-Panel in diesen Kanal."
+    )
     async def admin_command(
         self,
         interaction: discord.Interaction,
     ) -> None:
-        if interaction.guild is None or interaction.guild.id != GUILD_ID:
-            await interaction.response.send_message(
-                "Dieser Command ist nur auf dem Kuhmuh-Server verfuegbar.",
-                ephemeral=True,
-            )
+        if not await self.check_access(interaction):
             return
-
-        if not isinstance(interaction.user, discord.Member) or not self.is_authorized(interaction.user):
-            await interaction.response.send_message(
-                "Dafuer fehlen dir die erforderlichen Berechtigungen.",
-                ephemeral=True,
-            )
-            return
-
         await interaction.response.defer(ephemeral=True)
+        try:
+            async with self._post_lock:
+                await self._post_panel_here(interaction)
+        except discord.HTTPException:
+            log.exception("Admin-Panel konnte nicht gepostet werden")
+            await interaction.followup.send(
+                "❌ Bitte die Kanalrechte des Bots prüfen.", ephemeral=True
+            )
 
-        await self._post_panel_here(interaction)
-
-    # -------------------------
-    # Panel: Neu posten
-    # -------------------------
     async def _post_panel_here(self, interaction: discord.Interaction) -> None:
         guild = interaction.guild
         channel = interaction.channel
         if guild is None or not isinstance(channel, discord.TextChannel):
             await interaction.followup.send(
-                "Bitte in einem Text-Channel ausfuehren.",
+                "Bitte in einem Textkanal ausführen.",
                 ephemeral=True,
             )
             return
 
-        embed = self.build_main_embed()
+        old_message = await self._stored_message(guild)
         view = AdminHubView(self)
-
-        channel_id = await self.config.guild(guild).panel_channel_id()
-        message_id = await self.config.guild(guild).panel_message_id()
-        old_message = None
-
-        if channel_id and message_id:
-            old_channel = guild.get_channel(int(channel_id))
-            if isinstance(old_channel, discord.TextChannel):
-                with contextlib.suppress(Exception):
-                    old_message = await old_channel.fetch_message(int(message_id))
-
-        new_message = await channel.send(embed=embed, view=view)
-
+        new_message = await channel.send(embed=self.build_main_embed(), view=view)
+        try:
+            async with self.config.guild(guild).all() as settings:
+                settings.update(panel_channel_id=channel.id, panel_message_id=new_message.id)
+        except Exception:
+            await new_message.delete()
+            raise
+        self._bind_view(view, new_message.id)
+        result = "✅ Admin-Panel hier neu gepostet."
         if old_message is not None and old_message.id != new_message.id:
-            with contextlib.suppress(Exception):
+            try:
                 await old_message.delete()
-
-        await self.config.guild(guild).panel_channel_id.set(channel.id)
-        await self.config.guild(guild).panel_message_id.set(new_message.id)
-        await interaction.followup.send("Admin-Panel hier neu gepostet.", ephemeral=True)
+            except discord.NotFound:
+                pass
+            except discord.HTTPException:
+                result = "⚠️ Panel gepostet. Die alte Nachricht konnte nicht entfernt werden."
+        await interaction.followup.send(result, ephemeral=True)
